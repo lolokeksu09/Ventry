@@ -44,3 +44,17 @@ CI: отдельный OpenSSH fixture с синтетическим аккау�
 
 After CI, use the exact reviewed revision. Generate a new RSA key on the phone (not the existing owner key): `ssh-keygen -t rsa -b 3072 -m PEM -N '' -f ~/.ssh/ventry_tunnel`. Transfer only its .pub to the VDS with the existing authenticated owner SSH. On the VDS run `bash admin-android/provision-admin-tunnel.sh /absolute/path/to/ventry_tunnel.pub` from a reviewed checkout as root. This creates a separate account, checks the effective forwarding restriction, validates sshd and reloads it; does not replace existing accounts or keys. Keep the owner SSH connection open while verifying a second connection. If an account already exists the script stops; inspect it rather than replace it. Verify public ECDSA host key from /etc/ssh/ssh_host_ecdsa_key.pub via the established owner connection; do not use untrusted ssh-keyscan output.
 On the phone use Python to write a private profile (version, host, host_key, private_key), then copy to the document picker accessible location only for import. Delete the temporary JSON and dedicated private key file after the app successfully stores the profile; keep the public key for revocation. Never copy the root key into this profile. To revoke access disable the dedicated account's authorized_keys and terminate its existing sessions; no Delivery database change needed.
+
+## Постоянная подпись Admin
+
+Owner APK сохраняет фактически используемый package ID `dev.ventry.admin.staging`, но собирается отдельным **non-debuggable** build type `owner` с запретом HTTP и Android backup. Debug artifact остаётся только для CI/staging и не должен использоваться для обновления owner APK. Gradle release ID `dev.ventry.admin` не переименован. Смена подписи не позволяет обновить установленный APK; старые CI debug keystore создавались на одноразовых runners, постоянного ключа в репозитории нет.
+
+До первой подписанной сборки владелец сверяет SHA-256 сертификата установленного приложения. Если исходный keystore сохранился и подходит, использовать именно его. Если не сохранился, смена сертификата требует отдельного решения о переносе/повторной настройке приложения (сначала разрешить незавершённые оплаты); не удалять установленный APK автоматически. Для будущих обновлений зафиксировать один отдельный Admin keystore, не использовать ключ Расчёта и не генерировать новый на каждом CI.
+
+Настроить через GitHub Actions Secrets (не в git, не в чате):
+- `VENTRY_ADMIN_SIGNING_KEYSTORE_BASE64`
+- `VENTRY_ADMIN_SIGNING_STORE_PASSWORD`
+- `VENTRY_ADMIN_SIGNING_KEY_ALIAS`
+- `VENTRY_ADMIN_SIGNING_KEY_PASSWORD`
+
+Actions variable `VENTRY_ADMIN_SIGNING_CERT_SHA256`: независимый 64-символьный SHA-256 публичного сертификата, без двоеточий. Job owner-signed работает только на main после staging CI; при заданном pin запускается автоматически при изменениях Admin, также доступен workflow_dispatch. При отсутствии/несовпадении ключа или pin выпуск не создаётся. APK подписывается после Gradle без доступа Gradle к секретам; проверяются один подписант, package/version, отсутствие debug/backup/cleartext и ZIP alignment. Артефакт Ventry-Admin-owner-signed содержит только APK, CERT_SHA256, REVISION, SHA256SUMS. Публичный GitHub release не создаётся; доступ к Actions artifact определяется доступом к репозиторию. Хранить резерв keystore вне репозитория и проверять реальное обновление на телефоне. Без владельческих секретов подпись не считается выполненной.

@@ -19,6 +19,14 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         debug { applicationIdSuffix = ".staging" }
+        // Keep the installed Admin identity, but use the non-debuggable release policy.
+        create("owner") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".staging"
+            isDebuggable = false
+            signingConfig = null
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
