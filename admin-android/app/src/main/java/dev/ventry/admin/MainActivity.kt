@@ -105,6 +105,7 @@ private fun Login(s:AdminState,vm:AdminViewModel){
     var requested by remember{mutableStateOf("")}
     var profile by remember{mutableStateOf<SshProfile?>(null)}
     var profileStatus by remember{mutableStateOf("")}
+    var setupTunnel by remember{mutableStateOf(false)}
     val keyguard=context.getSystemService(KeyguardManager::class.java)
     val credential=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){ result->
         val action=requested;requested=""
@@ -158,7 +159,7 @@ private fun Login(s:AdminState,vm:AdminViewModel){
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         item{Text("Вход в центр управления",style=MaterialTheme.typography.titleLarge)}
-        item{Panel{
+        if(!s.savedConnection || manual || setupTunnel || profile!=null)item{Panel{
             Heading("Доступ к закрытому серверу")
             Text("Встроенный SSH-туннель запускается при входе и закрывается при выходе. Настройка нужна один раз.",color=Muted)
             Secondary("Импортировать SSH-профиль",!s.busy){tunnelPicker.launch(arrayOf("*/*"))}
@@ -171,6 +172,8 @@ private fun Login(s:AdminState,vm:AdminViewModel){
                 Text("Подтвердите блокировку телефона — адрес, ключ и сертификат вводить снова не нужно.",color=Muted)
                 Action(if(profile!=null)"Сохранить SSH и войти" else "Открыть админку",!s.busy && vm.canSaveConnection(),"saved_connect"){authenticate("saved")}
                 if(!vm.canSaveConnection())Text("Установите блокировку экрана или войдите вручную.",color=Muted)
+                if(s.busy)Text("Подключение и проверка сеанса…",color=Muted,fontSize=12.sp)
+                Secondary(if(setupTunnel)"Скрыть настройку SSH" else "Настроить встроенный SSH",!s.busy){setupTunnel=!setupTunnel}
                 Secondary("Другой сервер или ручной вход",!s.busy){manual=true}
                 Secondary("Забыть подключение",!s.busy){vm.forgetConnection()}
             }}

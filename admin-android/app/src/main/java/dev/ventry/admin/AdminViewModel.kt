@@ -37,6 +37,7 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
     private var labelScope=""
     private var api:DeliveryApi?=null
     private var tunnel:SshTunnel?=null
+    private var closingTunnel:SshTunnel?=null
     private var origin=""
     private var generation=0L
     private var job:Job?=null
@@ -127,6 +128,7 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
     fun lock(message:String=""){
         val old=api
         val oldTunnel=tunnel
+        closingTunnel=oldTunnel
         val previous=job
         generation++;val owner=generation
         previous?.cancel();expiry?.cancel();expiry=null;api=null;tunnel=null;origin="";labelScope=""
@@ -138,11 +140,15 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
                 withContext(NonCancellable+Dispatchers.IO){
                     try{runCatching{old?.closeSession()}}finally{oldTunnel?.close()}
                 }
-            }finally{publish(owner){it.copy(busy=false)}}
+            }finally{
+                if(closingTunnel===oldTunnel)closingTunnel=null
+                publish(owner){it.copy(busy=false)}
+            }
         }
     }
     override fun onCleared(){
         tunnel?.close();tunnel=null
+        closingTunnel?.close();closingTunnel=null
         super.onCleared()
     }
     private fun client()=checkNotNull(api)
