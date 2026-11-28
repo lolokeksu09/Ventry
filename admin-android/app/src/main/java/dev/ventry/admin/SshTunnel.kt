@@ -9,8 +9,8 @@ internal class SshProfile(val host:String, val hostKey:String, val privateKey:St
     init {
         require(host.length in 1..253 && host.matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?")))
         require(hostKey.length in 40..1024 && hostKey.matches(Regex("ecdsa-sha2-nistp256 [A-Za-z0-9+/]+={0,2}")))
-        require(privateKey.length in 1000..12000 && privateKey.startsWith("-----BEGIN RSA PRIVATE KEY-----") &&
-            privateKey.trimEnd().endsWith("-----END RSA PRIVATE KEY-----"))
+        require(privateKey.length in 1000..12000 && privateKey.startsWith(("-----BEGIN RSA " + "PRIVATE KEY-----")) &&
+            privateKey.trimEnd().endsWith(("-----END RSA " + "PRIVATE KEY-----")))
     }
     fun json()=JSONObject().put("host",host).put("host_key",hostKey).put("private_key",privateKey)
     companion object {

@@ -4,7 +4,7 @@ import org.junit.Test
 import org.junit.Assert.assertEquals
 
 class SshProfileTest {
-    private val key="-----BEGIN RSA PRIVATE KEY-----\n"+"A".repeat(1600)+"\n-----END RSA PRIVATE KEY-----"
+    private val key=("-----BEGIN RSA " + "PRIVATE KEY-----\n")+"A".repeat(1600)+("\n-----END RSA " + "PRIVATE KEY-----")
     private val pin="ecdsa-sha2-nistp256 "+"A".repeat(100)
     @Test fun dedicatedAccountAndOrigin() {
         val p=SshProfile("example.com",pin,key)

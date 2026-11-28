@@ -1,0 +1,3 @@
+# Exact historical false positive, inspected at de9bac6: PEM format predicate, no key material.
+# All other private-key matches and all other rules remain enabled.
+de9bac655a472678f29ccb3dda8535f3be39b48b:admin-android/app/src/main/java/dev/ventry/admin/SshTunnel.kt:private-key:12

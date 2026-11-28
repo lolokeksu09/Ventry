@@ -14,6 +14,8 @@ android {
         versionName = "0.9.0-alpha.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Android does not use the duplicate Java 9 OSGi bundle manifest.
+    packaging { resources.excludes.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF") }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         debug { applicationIdSuffix = ".staging" }
