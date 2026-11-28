@@ -5,6 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -23,7 +27,7 @@ data class AdminState(
     val activations:List<ActivationRecord> = emptyList(),val activation:ActivationCode?=null,
     val labels:Map<String,String> = emptyMap(),val savedConnection:Boolean=false,
     val serverDesk:Boolean=false,val deskQuery:String="",val deskFilter:String="all",
-    val revenue:Revenue?=null,val revenueDays:Int?=null,val customerCard:CustomerCard?=null,val paymentNext:String?=null
+    val revenue:Revenue?=null,val revenueDays:Int?=null,val customerCard:CustomerCard?=null,val paymentNext:String?=null,val tunneled:Boolean=false
 )
 
 class AdminViewModel(application:Application):AndroidViewModel(application) {
@@ -32,6 +36,7 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
     private val connectionStore=SavedConnectionStore(application)
     private var labelScope=""
     private var api:DeliveryApi?=null
+    private var tunnel:SshTunnel?=null
     private var origin=""
     private var generation=0L
     private var job:Job?=null
@@ -62,53 +67,83 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
                 if(e.status==401 && owner==generation)lock("Ключ отклонён. Войдите снова.")
                 else publish(owner){it.copy(error=true,message=e.message.orEmpty())}
             }
+            catch(e:com.jcraft.jsch.JSchException){publish(owner){it.copy(error=true,message="SSH не подключён. Проверьте сеть, ключ сервера и разрешённый ключ телефона; закройте старый туннель Termux.")}}
+            catch(e:SSLException){publish(owner){it.copy(error=true,message="HTTPS-сертификат не прошёл проверку. Проверьте доверенный CA и адрес.")}}
+            catch(e:ConnectException){publish(owner){it.copy(error=true,message="Сервер недоступен. Проверьте сеть и туннель.")}}
+            catch(e:SocketTimeoutException){publish(owner){it.copy(error=true,message="Сервер не ответил вовремя. Для оплаты используйте только повтор с прежним ID.")}}
             catch(e:IllegalArgumentException){publish(owner){it.copy(error=true,message="Проверьте адрес, данные и UUID.")}}
             catch(e:Exception){publish(owner){it.copy(error=true,message="Ответ не подтверждён. Проверьте соединение и историю, не повторяйте платёж с новым ID.")}}
             finally {publish(owner){it.copy(busy=false)}}
         }
     }
     fun canSaveConnection():Boolean=connectionStore.secureDevice()
-    fun connect(server:String,key:String,ca:X509Certificate?=null,rememberConnection:Boolean=false)=task { owner->
-        connectInternal(owner,server,key,ca,rememberConnection)
+    internal fun connect(server:String,key:String,ca:X509Certificate?=null,rememberConnection:Boolean=false,profile:SshProfile?=null)=task { owner->
+        connectInternal(owner,server,key,ca,rememberConnection,profile)
     }
-    fun connectSaved()=task { owner->
+    internal fun connectSaved(profile:SshProfile?=null)=task { owner->
         val saved=try{withContext(Dispatchers.IO){connectionStore.load()}}
         catch(e:CancellationException){throw e}
         catch(_:Exception){
             publish(owner){it.copy(error=true,message="Не удалось открыть сохранённое подключение. Повторите разблокировку или настройте вход заново.")}
             return@task
         }
-        connectInternal(owner,saved.origin,saved.key,saved.ca,false)
+        connectInternal(owner,saved.origin,saved.key,saved.ca,profile!=null,profile?:saved.tunnel)
     }
     fun forgetConnection()=task { owner->
         try{withContext(Dispatchers.IO){connectionStore.forget()}}
         finally{publish(owner){it.copy(savedConnection=connectionStore.exists())}}
     }
-    private suspend fun connectInternal(owner:Long,server:String,key:String,ca:X509Certificate?,rememberConnection:Boolean){
+    private suspend fun connectInternal(owner:Long,server:String,key:String,ca:X509Certificate?,rememberConnection:Boolean,profile:SshProfile?){
         val url=Contract.origin(server,BuildConfig.DEBUG)
-        val c=DeliveryApi(url,key.trim(),trustedCa=ca).openSession()
-        val p:PendingPayment?
-        val rows:List<Project>
-        try { p=pending();rows=c.projects() }
-        catch(e:Exception){runCatching{c.closeSession()};throw e}
-        if(owner==generation){
+        require(profile==null || (url==SshProfile.ORIGIN && ca!=null))
+        var candidate:SshTunnel?=null
+        var session:DeliveryApi?=null
+        var adopted=false
+        try {
+            if(profile!=null)withContext(Dispatchers.IO){candidate=SshTunnel.open(profile)}
+            val c=DeliveryApi(url,key.trim(),trustedCa=ca).openSession()
+            session=c
+            val p=pending()
+            val rows=c.projects()
+            if(owner!=generation)return
             var warning=""
             if(rememberConnection){
-                try{withContext(Dispatchers.IO){connectionStore.save(SavedConnection(url,key.trim(),ca))}}
-                catch(e:CancellationException){runCatching{c.closeSession()};throw e}
+                try{withContext(Dispatchers.IO){connectionStore.save(SavedConnection(url,key.trim(),ca,profile))}}
+                catch(e:CancellationException){throw e}
                 catch(_:Exception){warning="Вход выполнен, но сохранить подключение не удалось. Проверьте блокировку устройства."}
             }
-            if(owner!=generation){runCatching{c.closeSession()};return}
-            api=c;origin=url;labelScope=CustomerLabels.scope(url,ca);publish(owner){AdminState(connected=true,busy=true,projects=rows,pending=p,savedConnection=connectionStore.exists(),message=warning,error=warning.isNotEmpty())}
+            if(owner!=generation)return
+            api=c;tunnel=candidate;adopted=true;origin=url;labelScope=CustomerLabels.scope(url,ca)
+            publish(owner){AdminState(connected=true,busy=true,projects=rows,pending=p,savedConnection=connectionStore.exists(),message=warning,error=warning.isNotEmpty(),tunneled=profile!=null)}
             expiry?.cancel()
-            expiry=viewModelScope.launch{delay(14*60*1000L);if(owner==generation)lock("Сеанс завершён. Откройте сохранённое подключение или войдите вручную.")}
-        }else runCatching{c.closeSession()}
+            expiry=viewModelScope.launch{delay(14*60*1000L);if(owner==generation)lock("Сеанс завершён. Подтвердите вход снова.")}
+        }finally{
+            if(!adopted)withContext(NonCancellable+Dispatchers.IO){
+                runCatching{session?.closeSession()}
+                runCatching{candidate?.close()}
+            }
+        }
     }
     fun lock(message:String=""){
         val old=api
-        generation++;job?.cancel();job=null;expiry?.cancel();expiry=null;api=null;origin="";labelScope=""
-        mutable.value=AdminState(message=message,error=message.isNotEmpty(),savedConnection=connectionStore.exists())
-        if(old!=null)viewModelScope.launch{runCatching{old.closeSession()}}
+        val oldTunnel=tunnel
+        val previous=job
+        generation++;val owner=generation
+        previous?.cancel();expiry?.cancel();expiry=null;api=null;tunnel=null;origin="";labelScope=""
+        mutable.value=AdminState(busy=true,message=message,error=message.isNotEmpty(),savedConnection=connectionStore.exists())
+        // Do not allow a new login to race a previous attempt for the fixed loopback ports.
+        job=viewModelScope.launch{
+            try {
+                previous?.join()
+                withContext(NonCancellable+Dispatchers.IO){
+                    try{runCatching{old?.closeSession()}}finally{oldTunnel?.close()}
+                }
+            }finally{publish(owner){it.copy(busy=false)}}
+        }
+    }
+    override fun onCleared(){
+        tunnel?.close();tunnel=null
+        super.onCleared()
     }
     private fun client()=checkNotNull(api)
     private suspend fun projectData(owner:Long,code:String,keep:String?=null) {
