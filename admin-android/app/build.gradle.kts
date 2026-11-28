@@ -10,13 +10,23 @@ android {
         applicationId = "dev.ventry.admin"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0-alpha.1"
+        versionCode = 9
+        versionName = "0.9.0-alpha.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Android does not use the duplicate Java 9 OSGi bundle manifest.
+    packaging { resources.excludes.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF") }
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         debug { applicationIdSuffix = ".staging" }
+        // Keep the installed Admin identity, but use the non-debuggable release policy.
+        create("owner") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".staging"
+            isDebuggable = false
+            signingConfig = null
+            matchingFallbacks += listOf("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -27,6 +37,7 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 dependencies {
+    implementation("com.github.mwiede:jsch:2.28.8")
     val bom = platform("androidx.compose:compose-bom:2025.04.01")
     implementation(bom)
     androidTestImplementation(bom)

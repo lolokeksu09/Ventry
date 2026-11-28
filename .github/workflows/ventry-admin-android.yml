@@ -39,10 +39,12 @@ jobs:
       - name: Unit tests, lint and native APK
         run: |
           set -euo pipefail
-          gradle -p admin-android testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest --no-daemon
+          gradle -p admin-android testDebugUnitTest lintDebug lintOwner assembleDebug assembleDebugAndroidTest assembleOwner --no-daemon
           apk=admin-android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='dev.ventry.admin.staging'"
+          owner=admin-android/app/build/outputs/apk/owner/app-owner-unsigned.apk
+          bash admin-android/ci/verify-owner-apk.sh "$owner"
           mkdir -p "$RUNNER_TEMP/admin-build"
           cp "$apk" "$RUNNER_TEMP/admin-build/Ventry-Admin-staging.apk"
           (cd "$RUNNER_TEMP/admin-build" && sha256sum Ventry-Admin-staging.apk > SHA256SUMS)
@@ -54,6 +56,8 @@ jobs:
           cargo +1.94.0 build --locked
       - name: Start isolated real staging API
         run: bash admin-android/ci/start-service.sh
+      - name: Start isolated restricted SSH fixture
+        run: bash admin-android/ci/start-ssh-fixture.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -81,4 +85,47 @@ jobs:
             kill "$(cat "$RUNNER_TEMP/ventry-admin-service.pid")" 2>/dev/null || true
           fi
           docker rm -f ventry-admin-ci || true
+          if [ -f "$RUNNER_TEMP/admin-ssh/sshd.pid" ]; then sudo kill "$(cat "$RUNNER_TEMP/admin-ssh/sshd.pid")" 2>/dev/null || true; fi
+          if [ -f "$RUNNER_TEMP/admin-ssh/echo.pid" ]; then kill "$(cat "$RUNNER_TEMP/admin-ssh/echo.pid")" 2>/dev/null || true; fi
+          sudo rm -rf "$RUNNER_TEMP/admin-ssh"
           rm -f "$RUNNER_TEMP/ventry-admin-db.conf" "$RUNNER_TEMP/ventry-admin-token" "$RUNNER_TEMP/ventry-admin-signing-key"
+
+  owner-signed:
+    # Never expose signing credentials to PR jobs; no ephemeral key fallback.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || vars.VENTRY_ADMIN_SIGNING_CERT_SHA256 != '')
+    needs: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Install Android SDK
+        run: |
+          sdkmanager_bin="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager_bin" --install 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build non-debuggable owner APK without credentials
+        run: |
+          gradle -p admin-android lintOwner assembleOwner --no-daemon
+          bash admin-android/ci/verify-owner-apk.sh admin-android/app/build/outputs/apk/owner/app-owner-unsigned.apk
+      - name: Sign with the persistent owner certificate and verify exact identity
+        env:
+          ADMIN_KEYSTORE: ${{ secrets.VENTRY_ADMIN_SIGNING_KEYSTORE_BASE64 }}
+          ADMIN_STORE_PASSWORD: ${{ secrets.VENTRY_ADMIN_SIGNING_STORE_PASSWORD }}
+          ADMIN_KEY_ALIAS: ${{ secrets.VENTRY_ADMIN_SIGNING_KEY_ALIAS }}
+          ADMIN_KEY_PASSWORD: ${{ secrets.VENTRY_ADMIN_SIGNING_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.VENTRY_ADMIN_SIGNING_CERT_SHA256 }}
+        run: bash admin-android/ci/sign-owner-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ventry-Admin-owner-signed
+          path: ${{ runner.temp }}/admin-owner/
+          if-no-files-found: error
+          retention-days: 7

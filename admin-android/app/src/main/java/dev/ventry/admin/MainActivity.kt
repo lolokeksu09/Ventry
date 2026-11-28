@@ -72,7 +72,8 @@ private fun AdminScreen(s:AdminState,vm:AdminViewModel){
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text("VENTRY  /  ADMIN",color=Leaf,fontSize=12.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Bold)
-                Text(if(s.selected!=null)"Подписка" else s.project?.name ?: "Проекты",style=MaterialTheme.typography.headlineSmall)
+                Text(if(!s.connected)"Вход" else if(s.selected!=null)"Подписка" else s.project?.name ?: "Проекты",style=MaterialTheme.typography.headlineSmall)
+                if(s.connected)Text(if(s.tunneled)"Защищённый SSH · HTTPS" else "Защищённый сеанс",color=Muted,fontSize=11.sp)
             }
             if(s.connected){
                 if(s.project!=null)TextButton(onClick=vm::back,enabled=!s.busy){Text("Назад")}
@@ -102,14 +103,17 @@ private fun Login(s:AdminState,vm:AdminViewModel){
     var manual by remember{mutableStateOf(false)}
     var save by remember{mutableStateOf(false)}
     var requested by remember{mutableStateOf("")}
+    var profile by remember{mutableStateOf<SshProfile?>(null)}
+    var profileStatus by remember{mutableStateOf("")}
+    var setupTunnel by remember{mutableStateOf(false)}
     val keyguard=context.getSystemService(KeyguardManager::class.java)
     val credential=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){ result->
         val action=requested;requested=""
         if(result.resultCode==Activity.RESULT_OK && vm.canSaveConnection()){
-            if(action=="saved")vm.connectSaved()
+            if(action=="saved")vm.connectSaved(profile)
             if(action=="save"){
                 val key=token;token=""
-                vm.connect(server,key,ca,true)
+                vm.connect(server,key,ca,true,profile)
             }
         }
     }
@@ -118,6 +122,22 @@ private fun Login(s:AdminState,vm:AdminViewModel){
         val intent=keyguard?.createConfirmDeviceCredentialIntent("Ventry Admin","Подтвердите доступ к сохранённому подключению")
         if(intent!=null && vm.canSaveConnection()){
             requested=action;credential.launch(intent)
+        }
+    }
+    val tunnelPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)scope.launch{
+            try {
+                val loaded=withContext(Dispatchers.IO){
+                    val data=context.contentResolver.openInputStream(uri)?.use{input->
+                        val out=java.io.ByteArrayOutputStream();val buf=ByteArray(2048)
+                        while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=16384);out.write(buf,0,n)}
+                        out.toByteArray()
+                    }?:error("Empty profile")
+                    try{SshProfile.parse(data.toString(Charsets.UTF_8))}finally{data.fill(0)}
+                }
+                profile=loaded;server=SshProfile.ORIGIN;save=true
+                profileStatus="SSH: "+loaded.host+" · профиль готов"
+            }catch(_:Exception){profile=null;profileStatus="Не удалось прочитать SSH-профиль."}
         }
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -139,18 +159,27 @@ private fun Login(s:AdminState,vm:AdminViewModel){
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         item{Text("Вход в центр управления",style=MaterialTheme.typography.titleLarge)}
+        if(!s.savedConnection || manual || setupTunnel || profile!=null)item{Panel{
+            Heading("Доступ к закрытому серверу")
+            Text("Встроенный SSH-туннель запускается при входе и закрывается при выходе. Настройка нужна один раз.",color=Muted)
+            Secondary("Импортировать SSH-профиль",!s.busy){tunnelPicker.launch(arrayOf("*/*"))}
+            if(profileStatus.isNotEmpty())Text(profileStatus,color=Muted,fontSize=12.sp)
+            if(profile!=null)Secondary("Отменить импорт",!s.busy){profile=null;profileStatus=""}
+        }}
         if(s.savedConnection && !manual){
             item{Panel{
                 Heading("Подключение сохранено")
                 Text("Подтвердите блокировку телефона — адрес, ключ и сертификат вводить снова не нужно.",color=Muted)
-                Action("Открыть админку",!s.busy && vm.canSaveConnection(),"saved_connect"){authenticate("saved")}
+                Action(if(profile!=null)"Сохранить SSH и войти" else "Открыть админку",!s.busy && vm.canSaveConnection(),"saved_connect"){authenticate("saved")}
                 if(!vm.canSaveConnection())Text("Установите блокировку экрана или войдите вручную.",color=Muted)
+                if(s.busy)Text("Подключение и проверка сеанса…",color=Muted,fontSize=12.sp)
+                Secondary(if(setupTunnel)"Скрыть настройку SSH" else "Настроить встроенный SSH",!s.busy){setupTunnel=!setupTunnel}
                 Secondary("Другой сервер или ручной вход",!s.busy){manual=true}
                 Secondary("Забыть подключение",!s.busy){vm.forgetConnection()}
             }}
         }else{
         item{Text("Настройте подключение один раз. В следующий раз достаточно разблокировать телефон.",color=Muted)}
-        item{Field("Адрес HTTPS",server,{server=it},!s.busy,"server")}
+        item{Field("Адрес HTTPS",server,{server=it},!s.busy && profile==null,"server")}
         item{OutlinedTextField(token,{token=it},Modifier.fillMaxWidth().testTag("token"),label={Text("Ключ администратора")},singleLine=true,enabled=!s.busy,
             visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))}
         item{
@@ -162,13 +191,13 @@ private fun Login(s:AdminState,vm:AdminViewModel){
         item{
             if(vm.canSaveConnection() && server.trim().startsWith("https://")){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(checked=save,onCheckedChange={save=it},enabled=!s.busy)
+                    Checkbox(checked=save || profile!=null,onCheckedChange={save=it},enabled=!s.busy && profile==null)
                     Text("Запомнить подключение",Modifier.weight(1f),color=Muted)
                 }
                 Text("Данные шифруются ключом Android Keystore и доступны после подтверждения блокировки экрана.",color=Muted,fontSize=12.sp)
             }
-            Action("Подключиться",!s.busy && server.isNotBlank() && token.isNotBlank(),"connect"){
-                if(save && vm.canSaveConnection() && server.trim().startsWith("https://"))authenticate("save")
+            Action("Подключиться",!s.busy && server.isNotBlank() && token.isNotBlank() && (profile==null || (vm.canSaveConnection() && ca!=null && server==SshProfile.ORIGIN)),"connect"){
+                if((save || profile!=null) && vm.canSaveConnection() && server.trim().startsWith("https://"))authenticate("save")
                 else {val key=token;token="";vm.connect(server,key,ca)}
             }
             if(s.savedConnection)Secondary("К сохранённому входу",!s.busy){token="";manual=false}

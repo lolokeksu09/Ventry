@@ -18,7 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** Opt-in device-bound credential vault. The server session is still short-lived.
  * No master credential is placed in saved state, logs, backups or plaintext preferences.
  */
-internal class SavedConnection(val origin:String,val key:String,val ca:X509Certificate?)
+internal class SavedConnection(val origin:String,val key:String,val ca:X509Certificate?,val tunnel:SshProfile?=null)
 internal class SavedConnectionStore(private val context:Context) {
     private val prefs=context.getSharedPreferences("admin_connection_v1",Context.MODE_PRIVATE)
     private val alias="ventry.admin.connection.v1"
@@ -46,10 +46,12 @@ internal class SavedConnectionStore(private val context:Context) {
     fun save(connection:SavedConnection){
         val origin=Contract.origin(connection.origin,false)
         require(Contract.token(connection.key))
+        require(connection.tunnel==null || (origin==SshProfile.ORIGIN && connection.ca!=null))
         check(secureDevice())
         val raw=JSONObject().apply{
             put("origin",origin);put("key",connection.key)
             put("ca",connection.ca?.let{encode(it.encoded)}?:JSONObject.NULL)
+            put("tunnel",connection.tunnel?.json()?:JSONObject.NULL)
         }.toString().toByteArray(Charsets.UTF_8)
         try{
             val cipher=Cipher.getInstance("AES/GCM/NoPadding")
@@ -78,7 +80,9 @@ internal class SavedConnectionStore(private val context:Context) {
             val ca=if(data.isNull("ca"))null else
                 (CertificateFactory.getInstance("X.509").generateCertificate(decode(data.getString("ca")).inputStream()) as X509Certificate)
                     .also{require(it.basicConstraints>=0);it.checkValidity()}
-            return SavedConnection(origin,key,ca)
+            val tunnel=data.optJSONObject("tunnel")?.let{SshProfile.fromJson(it)}
+            require(tunnel==null || (origin==SshProfile.ORIGIN && ca!=null))
+            return SavedConnection(origin,key,ca,tunnel)
         }finally{raw.fill(0)}
     }
     fun forget(){
