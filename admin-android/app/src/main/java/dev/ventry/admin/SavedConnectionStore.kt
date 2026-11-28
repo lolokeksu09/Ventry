@@ -80,7 +80,7 @@ internal class SavedConnectionStore(private val context:Context) {
             val ca=if(data.isNull("ca"))null else
                 (CertificateFactory.getInstance("X.509").generateCertificate(decode(data.getString("ca")).inputStream()) as X509Certificate)
                     .also{require(it.basicConstraints>=0);it.checkValidity()}
-            val tunnel=data.optJSONObject("tunnel")?.let(SshProfile::fromJson)
+            val tunnel=data.optJSONObject("tunnel")?.let{SshProfile.fromJson(it)}
             require(tunnel==null || (origin==SshProfile.ORIGIN && ca!=null))
             return SavedConnection(origin,key,ca,tunnel)
         }finally{raw.fill(0)}

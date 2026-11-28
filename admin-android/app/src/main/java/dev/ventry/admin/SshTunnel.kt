@@ -29,16 +29,17 @@ internal class SshProfile(val host:String, val hostKey:String, val privateKey:St
 internal class SshTunnel private constructor(private val session:Session) {
     fun close() { session.disconnect() }
     companion object {
-        fun open(profile:SshProfile):SshTunnel {
+        fun open(profile:SshProfile,port:Int=22):SshTunnel {
             val ssh=JSch()
-            val pin="${profile.host} ${profile.hostKey}\n".toByteArray(Charsets.US_ASCII)
+            val knownHost=if(port==22)profile.host else "[${profile.host}]:$port"
+            val pin="$knownHost ${profile.hostKey}\n".toByteArray(Charsets.US_ASCII)
             ssh.setKnownHosts(pin.inputStream())
             val secret=profile.privateKey.toByteArray(Charsets.US_ASCII)
             try { ssh.addIdentity("ventry-tunnel",secret,null,null) }
             finally { secret.fill(0) }
             var s:Session?=null
             try {
-                val connection=ssh.getSession(SshProfile.USER,profile.host,22)
+                val connection=ssh.getSession(SshProfile.USER,profile.host,port)
                 s=connection
                 connection.setConfig("StrictHostKeyChecking","yes")
                 connection.setConfig("PreferredAuthentications","publickey")

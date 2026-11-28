@@ -54,6 +54,8 @@ jobs:
           cargo +1.94.0 build --locked
       - name: Start isolated real staging API
         run: bash admin-android/ci/start-service.sh
+      - name: Start isolated restricted SSH fixture
+        run: bash admin-android/ci/start-ssh-fixture.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -81,4 +83,7 @@ jobs:
             kill "$(cat "$RUNNER_TEMP/ventry-admin-service.pid")" 2>/dev/null || true
           fi
           docker rm -f ventry-admin-ci || true
+          if [ -f "$RUNNER_TEMP/admin-ssh/sshd.pid" ]; then sudo kill "$(cat "$RUNNER_TEMP/admin-ssh/sshd.pid")" 2>/dev/null || true; fi
+          if [ -f "$RUNNER_TEMP/admin-ssh/echo.pid" ]; then kill "$(cat "$RUNNER_TEMP/admin-ssh/echo.pid")" 2>/dev/null || true; fi
+          sudo rm -rf "$RUNNER_TEMP/admin-ssh"
           rm -f "$RUNNER_TEMP/ventry-admin-db.conf" "$RUNNER_TEMP/ventry-admin-token" "$RUNNER_TEMP/ventry-admin-signing-key"
