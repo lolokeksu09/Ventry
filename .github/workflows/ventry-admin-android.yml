@@ -6,12 +6,14 @@ on:
       - 'admin-android/**'
       - 'delivery/**'
       - '.github/workflows/ventry-admin-android.yml'
+      - '.github/actions/android-clean-avd/**'
   push:
     branches: [main]
     paths:
       - 'admin-android/**'
       - 'delivery/**'
       - '.github/workflows/ventry-admin-android.yml'
+      - '.github/actions/android-clean-avd/**'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+          cache-read-only: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/main' }}
       - name: Install Android SDK
         run: |
           sdkmanager_bin="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
@@ -39,7 +42,9 @@ jobs:
       - name: Unit tests, lint and native APK
         run: |
           set -euo pipefail
-          gradle -p admin-android testDebugUnitTest lintDebug lintOwner assembleDebug assembleDebugAndroidTest assembleOwner --no-daemon
+          # Cache debug build outputs only; unit tests, lint and owner build run without task-output cache.
+          gradle -p admin-android assembleDebug assembleDebugAndroidTest --no-daemon --build-cache --console=plain
+          gradle -p admin-android testDebugUnitTest lintDebug lintOwner assembleOwner --no-daemon --no-build-cache --console=plain
           apk=admin-android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='dev.ventry.admin.staging'"
@@ -63,14 +68,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: ./.github/actions/android-clean-avd
         with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader
+          package-prefix: dev.ventry.admin
           script: bash admin-android/ci/test-emulator.sh
       - uses: actions/upload-artifact@v4
         with:
