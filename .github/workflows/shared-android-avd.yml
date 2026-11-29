@@ -1,0 +1,79 @@
+name: Shared Android AVD contract
+on:
+  pull_request:
+    paths:
+      - '.github/actions/android-clean-avd/**'
+      - '.github/workflows/shared-android-avd.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/actions/android-clean-avd/**'
+      - '.github/workflows/shared-android-avd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-android-avd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check shell syntax
+        run: |
+          bash -n .github/actions/android-clean-avd/run.sh
+          bash -n .github/actions/android-clean-avd/validate.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-clean-avd
+        id: avd
+        with:
+          package-prefix: dev.ventry.avdcontract
+          script: bash .github/actions/android-clean-avd/validate.sh
+      - name: Require actual snapshot
+        env:
+          AVAILABLE: ${{ steps.avd.outputs.snapshot-available }}
+        run: test "$AVAILABLE" = true
+  reuse:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ./.github/actions/android-clean-avd
+        id: avd
+        with:
+          package-prefix: dev.ventry.avdcontract
+          script: bash .github/actions/android-clean-avd/validate.sh
+      - name: Require exact cache restore and snapshot
+        env:
+          HIT: ${{ steps.avd.outputs.cache-hit }}
+          AVAILABLE: ${{ steps.avd.outputs.snapshot-available }}
+        run: |
+          test "$HIT" = true
+          test "$AVAILABLE" = true
