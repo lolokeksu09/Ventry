@@ -4,7 +4,9 @@ COPY delivery/service/Cargo.toml delivery/service/Cargo.lock ./
 COPY delivery/service/src ./src
 COPY delivery/service/web ./web
 COPY delivery/service/release.json ./
-RUN cargo build --release --locked
+# Builder-local public registry cache; application compilation still uses exact copied source.
+RUN --mount=type=cache,id=ventry-delivery-rust-1.94-registry,target=/usr/local/cargo/registry,sharing=locked \
+    cargo build --release --locked
 
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

@@ -7,6 +7,7 @@ on:
       - 'delivery/**'
       - '.github/workflows/ventry-admin-android.yml'
       - '.github/actions/android-clean-avd/**'
+      - '.github/actions/delivery-rust-build/**'
   push:
     branches: [main]
     paths:
@@ -14,6 +15,7 @@ on:
       - 'delivery/**'
       - '.github/workflows/ventry-admin-android.yml'
       - '.github/actions/android-clean-avd/**'
+      - '.github/actions/delivery-rust-build/**'
   workflow_dispatch:
 
 permissions:
@@ -55,10 +57,9 @@ jobs:
           (cd "$RUNNER_TEMP/admin-build" && sha256sum Ventry-Admin-staging.apk > SHA256SUMS)
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/admin-build/REVISION"
       - name: Build actual Rust delivery service
-        working-directory: delivery/service
-        run: |
-          rustup toolchain install 1.94.0 --profile minimal
-          cargo +1.94.0 build --locked
+        uses: ./.github/actions/delivery-rust-build
+        with:
+          mode: build
       - name: Start isolated real staging API
         run: bash admin-android/ci/start-service.sh
       - name: Start isolated restricted SSH fixture
