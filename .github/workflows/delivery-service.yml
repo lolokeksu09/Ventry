@@ -5,11 +5,13 @@ on:
     paths:
       - 'delivery/**'
       - '.github/workflows/delivery-service.yml'
+      - '.github/actions/delivery-rust-build/**'
   push:
     branches: [main]
     paths:
       - 'delivery/**'
       - '.github/workflows/delivery-service.yml'
+      - '.github/actions/delivery-rust-build/**'
   workflow_dispatch:
 
 permissions:
@@ -32,12 +34,9 @@ jobs:
           python3 -m unittest discover -s delivery/tests -p test_release_switch.py
           bash -n delivery/deploy/start-private.sh
       - name: Compile Rust and run unit tests
-        working-directory: delivery/service
-        run: |
-          rustup toolchain install 1.94.0 --profile minimal
-          test -s Cargo.lock
-          cargo +1.94.0 test --locked
-          cargo +1.94.0 build --locked
+        uses: ./.github/actions/delivery-rust-build
+        with:
+          mode: test-build
       - name: Preserve exact dependency resolution
         uses: actions/upload-artifact@v4
         with:

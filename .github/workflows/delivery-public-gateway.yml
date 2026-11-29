@@ -23,10 +23,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.4'
-          cache: false
+          cache: true
+          cache-dependency-path: delivery/public/go.mod
       - name: Test real TLS proxy boundary and bounded quotas
         working-directory: delivery/public
-        run: go test -race -v ./...
+        run: go test -count=1 -race -v ./...
       - name: Build minimal gateway image and validate opt-in compose
         run: |
           set -euo pipefail
