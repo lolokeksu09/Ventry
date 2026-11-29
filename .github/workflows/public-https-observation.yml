@@ -1,0 +1,48 @@
+name: Public HTTPS observation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-https-observation.yml'
+      - '.github/scripts/public_https.py'
+      - '.github/scripts/test_public_https.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-https-observation.yml'
+      - '.github/scripts/public_https.py'
+      - '.github/scripts/test_public_https.py'
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ventry-public-https-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check allowlisted read-only observation contract
+        run: python3 -m unittest discover -s .github/scripts -p test_public_https.py -v
+      - name: Observe actual public endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/public_https.py | tee "$RUNNER_TEMP/ventry-public-https.jsonl"
+      - name: Attach sanitized observation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ventry-public-https-observation
+          path: ${{ runner.temp }}/ventry-public-https.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
