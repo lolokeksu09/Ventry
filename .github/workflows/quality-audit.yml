@@ -7,6 +7,7 @@ on:
       - 'site/**'
       - 'tests/serve-preview.py'
       - 'tools/lighthouse-audit.py'
+      - 'tests/test_lighthouse_budget.py'
       - '.github/workflows/quality-audit.yml'
   workflow_dispatch:
 
@@ -42,6 +43,8 @@ jobs:
           npm install --global --ignore-scripts --no-audit --no-fund lighthouse@13.4.1
           lighthouse --version
           google-chrome --version
+      - name: Test performance gate contract
+        run: python3 -m unittest discover -s tests -p test_lighthouse_budget.py -v
       - name: Compare baseline and audit candidate
         env:
           AUDIT_GROUP: ${{ matrix.group }}

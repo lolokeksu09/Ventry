@@ -539,3 +539,10 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 .stats-chart{cursor:pointer}.detail-balance{overflow-wrap:anywhere}
 @media(max-width:480px){.collection-controls{grid-template-columns:minmax(0,1fr)}.workspace-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-fields label:first-child{grid-column:1/-1}}
 @media print{body.print-stats .stats-tabs{display:none!important}}
+
+/* Dynamic date occupies its own stable row instead of rewrapping actions after first paint. */
+@media screen and (max-width:700px){
+ main header{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:start}
+ main header #today{min-height:1.4em;line-height:1.4}
+ main header .header-actions{justify-content:space-between;min-width:0}
+}

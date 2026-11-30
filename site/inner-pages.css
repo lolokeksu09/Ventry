@@ -324,3 +324,7 @@ body.product-page,body.document-page{
 }
 
 .resource-back{display:inline-flex;min-height:44px;align-items:center}
+
+/* Reserve the search panel before its local index is initialized; no-JS retains the static contents. */
+html.ventry-js [data-knowledge-controls][hidden]{display:block!important;visibility:hidden}
+.knowledge-controls [data-knowledge-count]{min-height:1.55em}

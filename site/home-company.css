@@ -270,3 +270,10 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 }
 @media(max-width:360px){.work-actions{grid-template-columns:1fr}}
 
+
+/* Preserve geometry during progressive enhancement. With no JS, keep the static mail links. */
+html.ventry-js #request-controls[hidden]{display:block;visibility:hidden}
+html.ventry-js[data-request-topic="raschet"] #request-controls[hidden] #request-purpose-group[hidden]{display:block}
+html.ventry-js[data-request-topic="partner"] #request-controls[hidden] #request-context{display:none}
+html.ventry-js .copy-email[hidden]{display:flex;visibility:hidden}
+#request-hint{min-height:3em}
