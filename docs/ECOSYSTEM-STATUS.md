@@ -15,8 +15,8 @@
 ## Подтверждённое состояние
 | Компонент | Доказательство | Остаток |
 |---|---|---|
-| Ventry main | `3307b472c241ecbd75b9e0351b620d8eed0fb385`; #99 4/4, #100 5/5 PR workflows success | Postmerge [core](https://github.com/lolokeksu09/Ventry/actions/runs/46146951646) success, [service](https://github.com/lolokeksu09/Ventry/actions/runs/46146951631) и [Admin](https://github.com/lolokeksu09/Ventry/actions/runs/46146951636) success; Delivery rollout отдельно |
-| Production сайта | `934ff550dca68931d25e40eb4b7d0e1a4be5867b` — [Production Actions](https://github.com/lolokeksu09/Ventry/actions/runs/46143023166) success: SSH, healthz, точное совпадение version.json, внешний HTTPS лицензирования | Свежая независимая проверка URL недоступна в текущей среде; образ и APK Delivery отдельно |
+| Ventry main | `29c55469dbb530cbed24d2d82891683225b616cb` (#106, CI-only) на момент аудита 01.12; #99 4/4, #100 5/5 PR workflows success | Исторические postmerge [core](https://github.com/lolokeksu09/Ventry/actions/runs/46146951646), [service](https://github.com/lolokeksu09/Ventry/actions/runs/46146951631), [Admin](https://github.com/lolokeksu09/Ventry/actions/runs/46146951636) success; Delivery rollout отдельно |
+| Production сайта | `97259dfc6c8f597f65fee59c9835f1980dbbba2a` — [внешнее наблюдение 29.11](https://github.com/lolokeksu09/Ventry/actions/runs/46264234579) healthz/version.json 200; предыдущий [production deploy](https://github.com/lolokeksu09/Ventry/actions/runs/46143023166) success | Текущее состояние 01.12 не подтверждено; образ и APK Delivery отдельно |
 | Delivery VDS | Владелец подтвердил schema cloud_backup, DELIVERY_CLOUD_PRIVATE_READY, DELIVERY_PRIVATE_TLS_STAGING_OK, DELIVERY_PUBLIC_CLOUD_GATEWAY_READY; синтетические POST 404 activation_unavailable / backup_unavailable | Не новая SSH-проверка; реальная авторизация и запись не приняты |
 | Расчёт main | `91bfbe76b8c519f336e0124087caa351d7aee733`; #37 и #38 по 6/6 PR workflows success; [main contract](https://github.com/lolokeksu09/dolg-book/actions/runs/46148808045) success | Физическая приёмка отдельно |
 | Единый release «Расчёта» | `0.31.0-beta.3` / `38`, Android SHA `91bfbe76b8c519f336e0124087caa351d7aee733`, [signed CI](https://github.com/lolokeksu09/dolg-book/actions/runs/46148807987) success, [ZIP](https://github.com/lolokeksu09/dolg-book/actions/runs/46148807987/artifacts/15265081013), ZIP SHA-256 `71293a90491df8c0f91aa38ebdaff3b482cc7c97248e1754813b0ffd7841563b` | До 05.12.2026 16:19 МСК; независимая проверка содержимого и физическая приёмка не выполнены; active APK отдельно |
@@ -36,6 +36,36 @@
 | E-07 | P2 | Общая книга/сотрудники | Отдельный утверждённый контракт: tenant isolation, роли, журнал, idempotency, offline conflicts |
 
 E-01/E-02 независимы до поставки; E-03 после CI; E-04 блокирует коммерческую выдачу. E-05/E-06 независимы. E-07 не означает подключение старого server pilot к реальным данным.
+
+## E-06 — масштабная модернизация сайта Ventry (01.12.2026)
+
+Аудит исходников `29c55469dbb530cbed24d2d82891683225b616cb` и ранее выполненных проверок. Этот раздел детализирует E-06 и координирует E-01–E-04, не создавая независимого roadmap. Issues содержат исполняемые критерии и зависимости.
+
+### Подтверждённые результаты и остаток
+
+- [Lighthouse 28.11](https://github.com/lolokeksu09/Ventry/actions/runs/46142738861): mobile performance/CLS: главная 99/0.0174, продукт 99/0, docs 90/0.1868, demo 82/0.2878, contact 81/0.3925. Автоматические accessibility/SEO проверки успешны; performance gate не блокирует плохой CLS. Причина смещений ещё не установлена. Лабораторные метрики не являются полевыми CWV.
+- [Visual QA 28.11](https://github.com/lolokeksu09/Ventry/actions/runs/46142738858): PASS 14 маршрутов, 13 корпоративных страниц, 9 viewport, 24 записи discovery, resource budgets; browser сценарии, focus, clipboard, no-JS. Артефакты скриншотов не просмотрены вручную. Полная визуальная/WCAG приёмка не завершена.
+- [Public HTTPS 29.11](https://github.com/lolokeksu09/Ventry/actions/runs/46264234579): 5/5, healthz 200 ok, version.json 200 с SHA `97259dfc6c8f597f65fee59c9835f1980dbbba2a`, корень license API ожидаемо 404, два engineering endpoint 200. Историческое наблюдение внешнего runner, не текущее состояние VDS.
+- В `main` витрина 0.30.0-beta.1 RC1; docs явно привязаны к 0.29.0-beta.1 RC2; галерея от 25.11.2026. Согласовать статусы публичного релиза, кандидата, физической приёмки и active Delivery; не объявлять неподтверждённые возможности.
+- `site/company-nav.js` совмещает навигацию, email и форму обращения; `site/raschet/app.js` содержит значительный слой событий и отрисовки. Проверить реальные границы ответственности, не переписывать существующие ledger/history/analytics модули без причины.
+- Caddy/Compose: строгий CSP, allowlist, ограничения размеров запросов, read-only, ограниченные capabilities. Полный runtime-аудит Delivery, Admin, VDS, recovery и ручная проверка UI не выполнены. `/privacy/` оставляет открытые вопросы идентификации оператора, хранения и фактических потоков данных; коммерческий gate сохраняется.
+
+### Последовательность крупных патчей
+
+| ID | Приоритет | Issue | Этап / приёмка | Зависимости |
+|---|---|---|---|---|
+| V-01 | P1 | [#107](https://github.com/lolokeksu09/Ventry/issues/107) | Performance & Stability: trace причин CLS, устранение смещений, воспроизводимые performance gates | Нет; следующий патч |
+| V-02 | P1 | [#108](https://github.com/lolokeksu09/Ventry/issues/108) | Frontend Architecture: ответственность модулей, shared mechanisms, regression QA | V-01 |
+| V-03 | P1 | [#109](https://github.com/lolokeksu09/Ventry/issues/109) | Ventry Design System: matched screenshots, токены, компоненты, адаптивность и доступность | V-02 |
+| V-04 | P1 | [#110](https://github.com/lolokeksu09/Ventry/issues/110) | Product Intelligence: проверенные метаданные продукта, релизов, docs, screenshots, возможности | V-02; возможно параллельно V-03 |
+| V-05 | P1 | [#111](https://github.com/lolokeksu09/Ventry/issues/111) | Interactive Demo 2.0: книга, клиенты, история, сроки, календарь, статистика; синтетические данные | V-01–V-04 |
+| V-06 | P2 | [#112](https://github.com/lolokeksu09/Ventry/issues/112) | Support & Discovery: поиск, docs, support, draft и fallback | V-02–V-04 |
+| V-07 | P0 | [#113](https://github.com/lolokeksu09/Ventry/issues/113) | Production Reliability: актуализировать #48/#53 с учётом #106; изолированный rollback, monitoring, recovery | Независимая инфраструктурная ветка |
+| V-08 | P0 | [#114](https://github.com/lolokeksu09/Ventry/issues/114) | Commercial Readiness: координация существующих #75/#82/#89/#92/#94, E-01–E-04; без новой параллельной реализации | E-01–E-04, V-04, V-07 |
+
+Все V-01–V-08 запланированы; создание Issue не подтверждает реализацию. P0 можно выполнять независимо, коммерческая выдача заблокирована до отдельной приёмки и решения владельца. Сначала функциональность, затем дизайн/UX; сохранять существующий стек HTML/CSS/JS, Caddy, Docker, публичные маршруты, изоляцию демо, CSP и генераторы.
+
+Цели: mobile Lighthouse performance ≥95, CLS ≤0.1, LCP ≤2.5s (воспроизводимые лабораторные условия, не полевые гарантии); automated accessibility без замечаний плюс ручные проверки; 14/14 маршрутов, 320–1920px. Для каждого патча: точный head SHA, source checks, affected browser/negative tests, не ослаблять gates, PR и merge только после релевантных проверок; для поставки сверить фактический production SHA. Для непроверенных областей записывать NOT RUN и конкретную причину.
 
 ## Контракт продукта
 Модель разработки: trial 7 дней, 299 ₽/месяц, 799 ₽/3 месяца, 2490 ₽/год; источник реализации delivery.plan. Не оферта. Истечение блокирует новые долги, не чтение/оплату/экспорт. Cloud: три слота до 16 МиБ каждый, 1/2 ручные, 3 opt-in автоматический. Пароль восстановления вне сервера; при утрате сервер не расшифрует книгу. Новая запись требует активного доступа; чтение прежней — при сохранённой привязке. Cloud backup не синхронизация. Не обещать бессрочное хранение.
