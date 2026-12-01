@@ -752,7 +752,12 @@ try:
     wait.until(lambda _: js("return document.querySelector('#training-progress').textContent==='Шаг 2 из 3'"))
     js("document.querySelector('[data-view=clients]').click()")
     wait.until(lambda _: driver.find_element(By.CSS_SELECTOR, '[data-detail=demo-0]').is_displayed())
-    driver.find_element(By.CSS_SELECTOR, '[data-detail=demo-0]').click()
+    # Selenium's default edge scroll can leave the target under fixed mobile navigation.
+    client = driver.find_element(By.CSS_SELECTOR, '[data-detail=demo-0]')
+    driver.execute_script("arguments[0].scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})", client)
+    wait.until(lambda _: driver.execute_script(
+        "const r=arguments[0].getBoundingClientRect();return arguments[0].contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))", client))
+    client.click()
     click_visible("detail-reverse")
     driver.find_element(By.CSS_SELECTOR, '#reverse-form button[type=submit]').click()
     wait.until(lambda _: js("return document.querySelector('#training-progress').textContent==='Шаг 1 из 3'"))
