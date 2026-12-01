@@ -20,6 +20,23 @@
     "gallery": "/projects/raschet/#gallery-title",
     "releases": "/releases/",
     "docs": "/docs/",
-    "featured": true
+    "featured": true,
+    "review": {
+      "docs_tag": "raschet-v0.29.0-beta.1-rc.2",
+      "android_min": "8.0",
+      "api_min": 26,
+      "screenshot_date": "2026-11-25",
+      "signed_candidate": {
+        "version": "0.31.0-beta.10",
+        "code": 45,
+        "verified_on": "2026-11-28",
+        "revision": "0b56d0d1fbec1665b2e50814332ae0c77131e6d3",
+        "run": 46182208794
+      },
+      "physical_acceptance": "unconfirmed",
+      "distribution": "unconfirmed",
+      "cloud_backup": "closed_test",
+      "book_sync": "not_available"
+    }
   }
 ]
