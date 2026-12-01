@@ -48,6 +48,7 @@ jobs:
           python3 tools/build-frontend.py --check
           node --check site/raschet/demo-export.js
           node --check site/raschet/legacy-export.js
+          node --check site/raschet/statistics-view.js
           node --test tests/frontend-architecture.cjs tests/raschet-export.mjs
           node --check site/app.js
           node --check site/company-nav.js
