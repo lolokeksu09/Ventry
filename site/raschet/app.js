@@ -335,7 +335,7 @@ $('#calendar-today').onclick=()=>{dateSelected=today();dateMonth=dateSelected.sl
 for(const field of ['book-from','book-to'])$('#'+field).max=today();
 for(const field of ['book-client','book-from','book-to'])$('#'+field).onchange=renderDates;
 $('#book-filter-reset').onclick=()=>{$('#book-client').value='';$('#book-from').value='';$('#book-to').value='';renderDates()};
-const statistics=bindStatistics({$, $, getBook:()=>book, rub, esc, dateText, openHistoryScope});
+const statistics=bindStatistics({queryOne:$, queryAll:$$, getBook:()=>book, rub, esc, dateText, openHistoryScope});
 function renderStats(){statistics.render();}
 
 function openClient(){

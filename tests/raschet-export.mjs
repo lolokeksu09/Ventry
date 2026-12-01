@@ -21,3 +21,27 @@ test('export only supplied entries and never mutates the book',()=>{
   assert.equal(JSON.stringify(book),before);
   assert.equal(text.split('\r\n').length,2);
 });
+
+import {bindStatistics} from '../site/raschet/statistics-view.js';
+import {readFileSync} from 'node:fs';
+test('statistics entrypoint supplies both distinct DOM selectors and binds handlers',()=>{
+  // Exercise the real call expression from app.js, without loading unrelated DOM handlers.
+  const source=readFileSync(new URL('../site/raschet/app.js',import.meta.url),'utf8');
+  const match=source.match(/^const statistics=(bindStatistics\([^\n]+\));$/m);
+  assert.ok(match,'statistics binding must exist');
+  const nodes=new Map();
+  const $=selector=>{
+    if(!nodes.has(selector))nodes.set(selector,{});
+    return nodes.get(selector);
+  };
+  const button={dataset:{statsSection:'summary'}};
+  const $$=selector=>selector==='[data-stats-section]'?[button]:[];
+  assert.match(match[1], /queryOne:\s*\$,\s*queryAll:\s*\$\$/);
+  const controller=bindStatistics({queryOne:$,queryAll:$$,getBook:()=>book,rub:String,esc:String,dateText:String,openHistoryScope(){}});
+  assert.equal(typeof button.onclick,'function');
+  assert.equal(typeof $('#stats-history').onclick,'function');
+  assert.equal(typeof $('#stats-period').onchange,'function');
+  assert.equal(typeof controller.render,'function');
+  controller.reset();
+  assert.equal($('#stats-period').value,'month');
+});

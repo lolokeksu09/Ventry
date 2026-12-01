@@ -3,7 +3,7 @@ import {periodRange,previousRange,projectDemo,analyticsBuckets,analyticsRankValu
 import {download} from './demo-export.js';
 
 // Owns statistics view state and DOM handlers. The ledger remains the caller's single source of truth.
-export function bindStatistics({$, $$, getBook, rub, esc, dateText, openHistoryScope}) {
+export function bindStatistics({queryOne: $, queryAll: $$, getBook, rub, esc, dateText, openHistoryScope}) {
 $('#stats-from').value=today();$('#stats-to').value=today();
 $('#stats-from').max=today();$('#stats-to').max=today();
 let statsSection='summary',chartSelection=0,chartKey='',statsRange=null;
