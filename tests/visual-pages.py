@@ -697,6 +697,60 @@ try:
     wait.until(lambda _: js("return location.hash") == "#book")
     assert js("return document.querySelector('#scenario-panel').hidden && !document.querySelector('dialog[open]')")
     report["demo_scenarios"] = "PASS"
+    # Voluntary three-step training: actual ledger operation, exact history row, same client's statistics.
+    driver.get(BASE + "/raschet/?demo=1&scenario=training")
+    wait.until(lambda _: js("return !document.querySelector('#training-panel').hidden"))
+    assert js("return document.querySelector('#training-progress').textContent") == "Шаг 1 из 3"
+    assert js("return !document.querySelector('dialog[open]')")
+    assert js("return !new URLSearchParams(location.search).has('scenario')")
+    js("localStorage.setItem('dolgbook-v1-own','training-isolation-test')")
+    before = js("return document.querySelector('#total').textContent")
+    capture("ui-390-demo-training-start.png")
+    click_visible("training-action")
+    wait.until(lambda _: js("return document.querySelector('#entry-dialog').open"))
+    driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+    wait.until(lambda _: not js("return document.querySelector('#entry-dialog').open"))
+    assert js("return document.querySelector('#training-progress').textContent") == "Шаг 1 из 3"
+    assert js("return document.querySelector('#total').textContent") == before
+    assert js("return document.activeElement.id") == "training-action"
+    click_visible("training-action")
+    js("const i=document.querySelector('#entry-form [name=amount]');i.value='99999999';i.dispatchEvent(new Event('input'))")
+    click_visible("entry-submit")
+    assert js("return document.querySelector('#entry-dialog').open")
+    assert js("return document.querySelector('#training-progress').textContent") == "Шаг 1 из 3"
+    assert js("return document.querySelector('#total').textContent") == before
+    js("const i=document.querySelector('#entry-form [name=amount]');i.value='1000';i.dispatchEvent(new Event('input'))")
+    click_visible("entry-submit")
+    wait.until(lambda _: js("return document.querySelector('#training-progress').textContent==='Шаг 2 из 3'"))
+    assert js("return document.querySelector('#total').textContent") != before
+    assert "2 350" in driver.find_element(By.ID,"training-feedback").text.replace("\\xa0"," ").replace("\\u202f"," ")
+    click_visible("training-action")
+    wait.until(lambda _: js("return document.querySelector('#training-progress').textContent==='Шаг 3 из 3'"))
+    assert js("return location.hash") == "#history"
+    assert js("return document.activeElement.hasAttribute('data-operation-id')")
+    assert "1 000" in driver.switch_to.active_element.text.replace("\\xa0"," ").replace("\\u202f"," ")
+    click_visible("training-action")
+    assert js("return location.hash") == "#statistics"
+    assert js("return document.querySelector('#stats-client').value") == "demo-0"
+    assert js("return document.querySelector('#stats-period').value") == "today"
+    assert js("return document.querySelector('#training-progress').textContent") == "3 из 3 · завершено"
+    assert js("return document.documentElement.scrollWidth <= innerWidth")
+    click_visible("training-action")
+    assert js("return document.querySelector('#training-panel').hidden && location.hash==='#book'")
+    after = js("return document.querySelector('#total').textContent")
+    assert after != before
+    click_visible("training-start")
+    assert js("return document.querySelector('#training-progress').textContent") == "Шаг 1 из 3"
+    click_visible("training-close")
+    assert js("return document.querySelector('#training-panel').hidden")
+    assert js("return document.querySelector('#total').textContent") == after
+    assert js("return localStorage.getItem('dolgbook-v1-own')") == "training-isolation-test"
+    # Duplicate/contradictory entry hints cannot activate training.
+    driver.get(BASE + "/raschet/?demo=1&scenario=training&scenario=payment")
+    wait.until(lambda _: js("return !document.querySelector('#training-start').hidden"))
+    assert js("return document.querySelector('#training-panel').hidden && !document.querySelector('dialog[open]')")
+    assert js("return document.querySelector('#total').textContent") == before
+    report["demo_training"] = "PASS"
     # The public preview must never load or mutate legacy personal records.
     driver.get(BASE + "/raschet/")
     assert js("return [...document.querySelectorAll('.demo-site-route a')].map(a=>a.pathname)") == ["/projects/raschet/", "/contact/"]

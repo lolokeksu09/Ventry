@@ -560,3 +560,9 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 #payment-remaining{display:block;min-height:1.4em;margin:8px 0 12px;line-height:1.4}
 #payment-actions{margin-bottom:4px}
 #entry-form:has(input[aria-invalid=true]) #payment-remaining{color:var(--error)}
+
+/* Optional training shares the existing scenario panel, without overlays. */
+#training-feedback{margin-top:8px;color:var(--green);font-size:13px;font-variant-numeric:tabular-nums}
+#training-start{min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:4px}
+.training-panel .scenario-actions button{min-height:44px}
+@media print{.training-panel,#training-start{display:none!important}}

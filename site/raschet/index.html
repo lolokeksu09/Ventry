@@ -11,12 +11,24 @@
 <main id="demo-main" tabindex="-1"><header><span id="today"></span><div class="header-actions"><button id="tablet-mode" class="text-button" aria-pressed="false">Крупный режим</button><span class="pill demo" id="mode-label">ДЕМО · ВЫМЫШЛЕННЫЕ ДАННЫЕ</span><button class="text-button" id="switch-mode">Сбросить демо</button></div></header>
 <div class="demo-site-route" aria-label="Демонстрация и приложение">
   <p>Только тестовые записи. Изменения сбрасываются при перезагрузке.</p>
-  <div><a href="/projects/raschet/">← О приложении</a><a href="/contact/?topic=raschet#request">Android-версия ↗</a></div>
+  <div><a href="/projects/raschet/">← О приложении</a><a href="/contact/?topic=raschet#request">Android-версия ↗</a><button type="button" class="text-button" id="training-start" hidden>Пройти обучение</button></div>
 </div>
 <noscript><p>Для интерактивного демо включите JavaScript. <a href="/projects/raschet/">О приложении «Расчёт»</a>.</p></noscript>
 <section id="scenario-panel" class="scenario-panel" aria-labelledby="scenario-title" hidden>
   <div><p class="scenario-label">Сценарий · вымышленные данные</p><h2 id="scenario-title" tabindex="-1"></h2><p id="scenario-description"></p></div>
   <div class="scenario-actions"><button type="button" class="primary" id="scenario-action"></button><button type="button" class="text-button" id="scenario-dismiss">Закрыть подсказку</button><a href="/projects/raschet/#possibilities-title">Другие сценарии</a></div>
+</section>
+<section id="training-panel" class="scenario-panel training-panel" aria-labelledby="training-title" hidden>
+  <div>
+    <p class="scenario-label" id="training-progress" role="status"></p>
+    <h2 id="training-title" tabindex="-1">Обучение работе с книгой</h2>
+    <p id="training-description"></p>
+    <p id="training-feedback" role="status" hidden></p>
+  </div>
+  <div class="scenario-actions">
+    <button type="button" class="primary" id="training-action">Начать</button>
+    <button type="button" class="text-button" id="training-close">Закрыть обучение</button>
+  </div>
 </section>
 <section id="view-book" class="view">
 <div class="native-heading"><h1 id="book-title" tabindex="-1">Долговая книга</h1><button class="text-button report-link" type="button">Отчёт</button></div>

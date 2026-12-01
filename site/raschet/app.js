@@ -55,6 +55,7 @@ window.addEventListener('hashchange',()=>switchView(location.hash.slice(1)));
 function resetDemo() {
   if (writing) return;
   lastDemoPayment = null;
+  training = null;trainingEntry = false;
   demoEntry = false;entryReturnToDetail=false;entryClient='';detailId='';reverseEntryId='';
   quickKind='debt';$('#quick-client').value='';
   dismissScenario();
@@ -165,6 +166,8 @@ const demoOperation = $('#demo-operation');
 let demoCustomer;
 let demoEntry = false;
 let lastDemoPayment = null;
+let training = null;
+let trainingEntry = false;
 
 function renderDemoOperation() {
   const payment = lastDemoPayment
@@ -178,19 +181,22 @@ function renderDemoOperation() {
   }
 }
 
-demoOperation.onclick = () => {
-  if(!lastDemoPayment) return;
+function showPaymentOperation(paymentId) {
+  if (!activeEntries(book).some(entry => entry.id === paymentId && entry.type === 'payment')) return false;
   historyForm.reset();
-  const index = book.entries.findIndex(entry => entry.id === lastDemoPayment?.id);
-  currentHistoryPage = index < 0 ? 0 : Math.floor((book.entries.length - 1 - index) / HISTORY_PAGE_SIZE);
+  const index = book.entries.findIndex(entry => entry.id === paymentId);
+  currentHistoryPage = Math.floor((book.entries.length - 1 - index) / HISTORY_PAGE_SIZE);
   switchView('history');
   renderHistory();
-  const row = $$('#history [data-operation-id]').find(item => item.dataset.operationId === lastDemoPayment?.id);
-  if (row) {
-    row.tabIndex = -1;
-    row.focus({ preventScroll: true });
-    row.scrollIntoView({ block: 'center' });
-  }
+  const row = $$('#history [data-operation-id]').find(item => item.dataset.operationId === paymentId);
+  if (!row) return false;
+  row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: 'center' });
+  return true;
+}
+demoOperation.onclick = () => {
+  if (lastDemoPayment) showPaymentOperation(lastDemoPayment.id);
 };
 
 $('#demo-return').onclick = () => {
@@ -210,12 +216,95 @@ function renderDemoGuide(clients) {
   demoPayment.disabled = !demoCustomer||!demoCapacity(book).entries;
 }
 
-demoPayment.onclick = () => {
-  if (!demoCustomer) return;
+function openGuidePayment(fromTraining = false) {
+  if (!demoCustomer || demoPayment.disabled || writing || $('dialog[open]')) return;
   const amount = Math.min(100_000, Math.floor(demoCustomer.balance / 2));
-  openEntry(demoCustomer.id, 'payment', { fromDemoGuide: true });
+  openEntry(demoCustomer.id, 'payment', { fromDemoGuide: true, fromTraining, returnFocus: fromTraining ? '#training-action' : null });
+  if (!entryDialog.open) return;
   entryAmount.value = (amount / 100).toFixed(2).replace('.', ',');
   updateEntryBalance();
+}
+demoPayment.onclick = () => openGuidePayment();
+
+// The optional training holds only UI state. All writes still use the existing
+// confirmed entry form, bounded ledger, validation and render path.
+const trainingPanel = $('#training-panel');
+const trainingAction = $('#training-action');
+const trainingStart = $('#training-start');
+function trainingPayment() {
+  return training?.paymentId
+    ? activeEntries(book).find(entry => entry.id === training.paymentId && entry.type === 'payment')
+    : null;
+}
+function renderTraining() {
+  trainingPanel.hidden = !training;
+  trainingStart.hidden = Boolean(training);
+  if (!training) return;
+  const feedback = $('#training-feedback');
+  let payment = trainingPayment();
+  if (training.paymentId && !payment) {
+    training = { step: 1, paymentId: null, notice: 'Учебная оплата отменена. Запишите новую, чтобы продолжить.' };
+  }
+  const descriptions = {
+    1: ['Запишите тестовую оплату', 'Выберите предложенную сумму или измените её. Подтвердите оплату в форме — до подтверждения книга не изменится.', 'Открыть форму оплаты'],
+    2: ['Найдите запись в истории', 'Оплата записана. Откройте именно эту операцию, чтобы сверить сумму и клиента.', 'Найти учебную оплату'],
+    3: ['Посмотрите статистику клиента', 'Операция найдена. Откройте статистику того же клиента за сегодня.', 'Открыть статистику'],
+    4: ['Обучение завершено', 'Вы записали оплату, нашли её в истории и открыли статистику клиента. Можно продолжить знакомство с книгой.', 'Вернуться к книге'],
+  };
+  const [title, description, action] = descriptions[training.step];
+  $('#training-progress').textContent = training.step === 4 ? '3 из 3 · завершено' : 'Шаг ' + training.step + ' из 3';
+  $('#training-title').textContent = title;
+  $('#training-description').textContent = description;
+  trainingAction.textContent = action;
+  trainingAction.disabled = training.step === 1 && demoPayment.disabled;
+  feedback.textContent = trainingAction.disabled
+    ? 'Нет доступной тестовой оплаты. Сбросьте демо, чтобы восстановить пример.'
+    : training.notice || (payment ? 'Записано: ' + rub(payment.amount) + ' · текущий остаток клиента: ' + rub(balance(book, payment.clientId)) : '');
+  feedback.hidden = !feedback.textContent;
+}
+function startTraining() {
+  if (writing || $('dialog[open]')) return;
+  dismissScenario();
+  training = { step: 1, paymentId: null };
+  switchView('book');
+  renderTraining();
+  scenarioFocus('#training-title');
+}
+function closeTraining() {
+  if (writing || $('dialog[open]')) return;
+  training = null;
+  trainingEntry = false;
+  renderTraining();
+  scenarioFocus('#training-start');
+}
+trainingStart.onclick = startTraining;
+$('#training-close').onclick = closeTraining;
+trainingAction.onclick = () => {
+  if (!training || writing || $('dialog[open]')) return;
+  if (training.step === 1) {
+    switchView('book');
+    openGuidePayment(true);
+    return;
+  }
+  const payment = trainingPayment();
+  if (!payment) { renderTraining(); return; }
+  if (training.step === 2) {
+    if (showPaymentOperation(payment.id)) {
+      training.step = 3;
+      renderTraining();
+    }
+  } else if (training.step === 3) {
+    $('#stats-period').value = 'today';
+    $('#stats-client').value = payment.clientId;
+    statistics.selectSection('summary');
+    switchView('statistics');
+    training.step = 4;
+    renderTraining();
+    scenarioFocus('#stats-period');
+  } else {
+    switchView('book');
+    closeTraining();
+  }
 };
 $('#demo-restart').onclick = () => {
   $('#confirm-dialog').showModal();
@@ -251,6 +340,7 @@ function render(){
   const items = book.clients.map(client => ({ ...client, ...summary.get(client.id) }));
   renderDemoGuide(items);
   renderDemoOperation();
+  renderTraining();
   const total = field => rub(items.reduce((sum, client) => sum + client[field], 0));
   $('#total').textContent = total('balance');
   $('#overdue').textContent = total('overdue');
@@ -405,7 +495,7 @@ function updateEntryBalance() {
 }
 
 let entryReturnToDetail=false,entryReturnFocus=null;
-function openEntry(clientId, type, { fromDemoGuide = false, returnToDetail = false, returnFocus = null } = {}) {
+function openEntry(clientId, type, { fromDemoGuide = false, fromTraining = false, returnToDetail = false, returnFocus = null } = {}) {
   if(writing)return;
   if(!book.clients.some(c=>c.id===clientId))return toast('Клиент больше не найден.');
   if(!demoCapacity(book).entries)return toast('Лимит операций достигнут. Начните демо заново.');
@@ -413,6 +503,7 @@ function openEntry(clientId, type, { fromDemoGuide = false, returnToDetail = fal
   const active=document.activeElement;
   entryReturnFocus=returnFocus || (active?.id?'#'+CSS.escape(active.id):active?.dataset.entry?'[data-entry="'+CSS.escape(type)+'"][data-client="'+CSS.escape(clientId)+'"]':active?.dataset.collectionPay?'[data-collection-pay="'+CSS.escape(clientId)+'"]':null);
   demoEntry = fromDemoGuide;
+  trainingEntry = fromTraining;
   entryReturnToDetail=returnToDetail;
   entryClient = clientId;
   entryType = type;
@@ -473,8 +564,15 @@ entryForm.onsubmit = async event => {
     if (demoEntry) {
       lastDemoPayment = { id: operation.id, remaining: balance(book, operation.clientId) };
       renderDemoOperation();
-      demoOperation.focus();
+      if (trainingEntry && training?.step === 1 && operation.type === 'payment') {
+        training = { step: 2, paymentId: operation.id };
+        renderTraining();
+        scenarioFocus('#training-action');
+      } else {
+        demoOperation.focus();
+      }
     }
+    trainingEntry = false;
     if(entryReturnToDetail)openDetail(entryClient);
     else if(!demoEntry)focusEntryOrigin();
     toast(entryType === 'debt' ? 'Долг записан.' : 'Оплата сохранена. Остаток пересчитан.');
@@ -522,6 +620,7 @@ function dismissDialog(dialog){
   if(writing)return;
   dialog.close();
   if(dialog===entryDialog){
+    trainingEntry = false;
     if(entryReturnToDetail){openDetail(entryClient);$('#detail-'+entryType).focus();}
     else focusEntryOrigin();
   }
@@ -573,6 +672,10 @@ function enterScenario(){
   const key=values.length===1?values[0]:'';
   const config=scenarioDefinitions.get(key);
   const requestedView=url.hash.slice(1);
+  if (key === 'training' && (!requestedView || requestedView === 'book')) {
+    startTraining();
+    return;
+  }
   if(!config || (requestedView && requestedView!==config.view)){
     if(values.length)dismissScenario();
     switchView(requestedView||'book');
