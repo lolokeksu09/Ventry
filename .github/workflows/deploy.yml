@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'frontend/**'
       - 'deploy/**'
       - 'compose.yaml'
       - 'tools/**'
@@ -44,6 +45,10 @@ jobs:
       - name: Проверить JS и файлы сайта
         run: |
           set -eu
+          python3 tools/build-frontend.py --check
+          node --check site/raschet/demo-export.js
+          node --check site/raschet/legacy-export.js
+          node --test tests/frontend-architecture.cjs tests/raschet-export.mjs
           node --check site/app.js
           node --check site/company-nav.js
           node --check site/raschet/app.js

@@ -1,6 +1,7 @@
 import {MAX_AMOUNT,today,moneyToCents,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries} from './ledger.js';
 import { filterHistory, historyPage, HISTORY_PAGE_SIZE } from './history.js';
-import { listBackups } from './backups.js';
+import { download, historyCsv } from './demo-export.js';
+import { bindLegacyExport } from './legacy-export.js';
 import { periodRange, previousRange, projectDemo, bookDays, calendarDays, analyticsBuckets, analyticsRankValue, collectionRows } from './demo-analytics.js';
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -563,66 +564,11 @@ $('#reverse-form').onsubmit=async e=>{e.preventDefault();if(writing)return;try{
 }catch(err){toast(err.message);}};
 $('#print-statement').onclick=()=>window.print();$$('[data-close]').forEach(b=>b.onclick=()=>{if(!writing)b.closest('dialog').close();});
 $$('dialog').forEach(dialog=>dialog.addEventListener('cancel',event=>{if(writing)event.preventDefault();}));
-function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function exportHistoryCsv(entries, filtered = false) {
-  const cell = value => {
-    const text = String(value);
-    const escaped = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
-    return '"' + escaped.replace(/"/g, '""') + '"';
-  };
-  const clients = new Map(book.clients.map(client => [client.id, client]));
-  const cancelled = new Set(book.entries.filter(entry => entry.type === 'reversal').map(entry => entry.reverses));
-  const columns = ['Клиент', 'Телефон', 'Дата', 'Тип', 'Сумма, ₽', 'Вернуть до', 'Комментарий', 'ID операции', 'Отменяет ID'];
-  if (filtered) columns.push('Статус');
-  const rows = entries.map(entry => {
-    const client = clients.get(entry.clientId);
-    const kind = { debt: 'Долг', payment: 'Оплата', reversal: 'Отмена' }[entry.type];
-    const row = [client.name, client.phone, entry.date, kind, (entry.amount / 100).toFixed(2).replace('.', ','), entry.due, entry.note, entry.id, entry.reverses || ''];
-    if (filtered) row.push(cancelled.has(entry.id) ? 'Отменено' : '');
-    return row;
-  });
-  const csv = '\ufeff' + [columns, ...rows].map(row => row.map(cell).join(';')).join('\r\n');
-  download(`dolgbook-${mode}${filtered ? '-history' : ''}-${today()}.csv`, csv, 'text/csv;charset=utf-8');
+  download(`dolgbook-${mode}${filtered ? '-history' : ''}-${today()}.csv`, historyCsv(book, entries, filtered), 'text/csv;charset=utf-8');
   toast('CSV передан браузеру для скачивания.');
 }
-// Legacy export is read-only and independent of the demo.
-const legacyKey='dolgbook-v1-own';
-let legacyRequest=0;
-function refreshLegacyBackups() {
-  const request=++legacyRequest;
-  const status=$('#legacy-status'), backupStatus=$('#legacy-backup-status'), list=$('#legacy-backups');
-  list.replaceChildren();
-  backupStatus.textContent='Проверяем прежние автоматические копии…';
-  try {
-    const raw=localStorage.getItem(legacyKey);
-    $('#legacy-export').disabled=raw===null;
-    status.textContent=raw===null?'Прежняя локальная книга на этом адресе не найдена.':'Найдена прежняя локальная книга. Можно скачать её, не открывая и не изменяя записи.';
-  } catch {
-    $('#legacy-export').disabled=true;
-    status.textContent='Браузер не разрешил прочитать прежнее хранилище.';
-  }
-  listBackups(legacyKey).then(copies=>{
-    if(request!==legacyRequest)return;
-    if(!Array.isArray(copies))throw Error('Invalid legacy metadata');
-    const readable=copies.filter(copy=>typeof copy?.raw==='string'&&typeof copy?.date==='string'&&!Number.isNaN(Date.parse(copy.date)));
-    for(const copy of readable){
-      const li=document.createElement('li'),button=document.createElement('button');
-      button.type='button';button.className='secondary';
-      button.textContent='Скачать копию от '+dateText(copy.date);
-      button.onclick=()=>download('dolgbook-legacy-'+copy.date.replaceAll(':','-')+'.json',copy.raw,'application/json');
-      li.append(button);list.append(li);
-    }
-    backupStatus.textContent=(readable.length?'Доступно копий: '+readable.length+'.':'Прежние автоматические копии не найдены.')+(readable.length!==copies.length?' Некоторые копии имеют некорректные метаданные.':'');
-  }).catch(()=>{if(request===legacyRequest)backupStatus.textContent='Автоматические копии недоступны.';});
-}
-$('#legacy-export').onclick=()=>{
-  try{
-    const raw=localStorage.getItem(legacyKey);
-    if(raw===null)return toast('Прежняя книга не найдена.');
-    download('dolgbook-legacy-'+today()+'.json',raw,'application/json');
-    toast('Файл передан браузеру для скачивания.');
-  }catch{toast('Не удалось прочитать прежнюю книгу.');}
-};
+const {refreshLegacyBackups} = bindLegacyExport({$, dateText, toast});
 $('#confirm-cancel').onclick=()=>$('#confirm-dialog').close();
 $('#confirm-import').onclick=()=>{$('#confirm-dialog').close();resetDemo();};
 let prefs={shop:'Демо-магазин',tablet:false};
