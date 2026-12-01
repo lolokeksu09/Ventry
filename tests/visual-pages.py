@@ -278,6 +278,12 @@ try:
             assert driver.find_element(By.CSS_SELECTOR,"header .header-search").is_displayed()
             if route == "/releases/":
                 assert js("return document.querySelectorAll('.release-entry a').length") == 0
+                candidate = json.loads((Path(__file__).resolve().parents[1] / "data/projects.json").read_text(encoding="utf-8"))[0]["review"]["signed_candidate"]
+                assert js("return document.querySelector('#signed-candidate h3').textContent") == candidate["version"]
+                assert js("return [...document.querySelectorAll('#signed-candidate li')].map(li=>li.textContent)") == candidate["changes"]
+                assert js("return document.querySelector('#signed-candidate time').dateTime") == candidate["verified_on"]
+                assert js("return !document.querySelector('#signed-candidate .release-entry')")
+                assert js("return document.querySelector('#signed-candidate').getBoundingClientRect().right<=innerWidth")
                 assert js("return !document.body.innerText.toLowerCase().includes('github')")
                 root = Path(__file__).resolve().parents[1]
                 snapshot = json.loads((root / "data/raschet-releases.json").read_text(encoding="utf-8"))

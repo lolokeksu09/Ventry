@@ -65,6 +65,33 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             catalog.validate(items)
 
+    def test_candidate_remains_separate_from_public_release_history(self):
+        item = self.data[0]
+        candidate = item["review"]["signed_candidate"]
+        fragments = catalog.reviewed_fragments(item)
+        self.assertIn(candidate["version"], fragments["product-gallery"])
+        self.assertIn("Архивные снимки", fragments["product-gallery"])
+        self.assertIn('id="signed-candidate"', fragments["releases-evidence"])
+        self.assertNotIn('class="release-entry"', fragments["releases-evidence"])
+        for change in candidate["changes"]:
+            self.assertIn(change, fragments["releases-evidence"])
+        item["review"]["signed_candidate"]["changes"] = ["<script>alert(1)</script>"]
+        self.assertIn("&lt;script&gt;", catalog.reviewed_fragments(item)["releases-evidence"])
+        item["review"]["signed_candidate"]["changes"] = []
+        with self.assertRaises(ValueError):
+            catalog.validate_review(item["review"])
+
+    def test_approved_monogram_svg(self):
+        import xml.etree.ElementTree as ET
+        tree = ET.parse(catalog.SITE / "images/raschet-icon.svg")
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        root = tree.getroot()
+        self.assertEqual(root.get("viewBox"), "0 0 108 108")
+        self.assertEqual(len(root.findall(".//s:linearGradient", ns)), 4)
+        self.assertEqual(len(root.findall(".//s:g/s:path", ns)), 4)
+        self.assertEqual(root.find("s:path", ns).get("fill"), "#000000")
+        self.assertEqual(root.find("s:g", ns).get("transform"), "translate(54 54) scale(1.36) translate(-54 -54)")
+
     def test_review_marker_integrity(self):
         fragments = catalog.reviewed_fragments(self.data[0])
         with self.assertRaises(ValueError):

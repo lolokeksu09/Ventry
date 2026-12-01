@@ -33,7 +33,7 @@ def validate_review(review):
     if review["android_min"] != "8.0" or type(review["api_min"]) is not int or review["api_min"] != 26:
         raise ValueError("Unreviewed compatibility baseline")
     candidate = review["signed_candidate"]
-    if not isinstance(candidate, dict) or set(candidate) != {"version", "code", "verified_on", "revision", "run"}:
+    if not isinstance(candidate, dict) or set(candidate) != {"version", "code", "verified_on", "revision", "run", "changes"}:
         raise ValueError("Invalid signed candidate evidence")
     if not isinstance(candidate["version"], str) or not re.fullmatch(r"\d+\.\d+\.\d+-beta\.\d+", candidate["version"]):
         raise ValueError("Invalid candidate version")
@@ -41,6 +41,11 @@ def validate_review(review):
         raise ValueError("Invalid candidate identifiers")
     if not isinstance(candidate["revision"], str) or not re.fullmatch(r"[a-f0-9]{40}", candidate["revision"]):
         raise ValueError("Invalid candidate revision")
+    changes = candidate["changes"]
+    if not isinstance(changes, list) or not 1 <= len(changes) <= 6 or any(
+        not isinstance(x, str) or not x.strip() or len(x) > 200 for x in changes
+    ):
+        raise ValueError("Invalid reviewed candidate changes")
     for value in (review["screenshot_date"], candidate["verified_on"]):
         if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
             raise ValueError("Invalid evidence date")
@@ -62,15 +67,16 @@ def reviewed_fragments(item):
     signed = html.escape(candidate["version"])
     checked = date.fromisoformat(candidate["verified_on"]).strftime("%d.%m.%Y")
     captured = date.fromisoformat(r["screenshot_date"]).strftime("%d.%m.%Y")
+    changes = "".join(f"<li>{html.escape(change)}</li>" for change in candidate["changes"])
     return {
-        "product-compat": f'<p><strong>Для рабочего учёта:</strong> реальные карточки и операции, планы возврата, архив, защита входа и резервные копии. Проверенный ранее кандидат {baseline} рассчитан на Android {android} и новее. Доступность сборки и условия получения уточняются у Ventry. <a href="/docs/#get-app">Порядок получения и обновления</a>.</p>',
-        "product-gallery": f'<p>Тестовая Android-сборка от {captured}. Эти снимки не показывают все изменения новых кандидатов. На экранах — вымышленные записи. Нажмите на снимок, чтобы увеличить.</p>',
+        "product-compat": f'''<p><strong>Для рабочего учёта:</strong> реальные карточки и операции, планы возврата, архив, защита входа и резервные копии. Подписанный кандидат {signed} рассчитан на Android {android} и новее; проверка на физических устройствах ещё не подтверждена. <a href="/releases/#signed-candidate">Что изменилось</a> · <a href="/docs/#get-app">Порядок получения и обновления</a>.</p>''',
+        "product-gallery": f'''<p>Архивные снимки от {captured}: интерфейс ранней Android-сборки, а не кандидата {signed}. На экранах — вымышленные записи. Нажмите на снимок, чтобы увеличить.</p>''',
         "product-cloud": '<p class="feature-source">Облачное резервное копирование проходит закрытое тестирование. Это копии для восстановления, а не синхронизация книги между устройствами. Облачная синхронизация книги и автоматические списания не входят в текущую реализацию. О готовности лицензируемой версии сообщит Ventry.</p>',
-        "docs-compat": f'<p>Для ранее проверенного кандидата {baseline} требуется Android {android} или новее. Совместимость конкретной модели и новой сборки уточняется отдельно.</p>',
-        "docs-backup": f'<p>Названия действий ниже соответствуют проверенному кандидату {baseline}. В других версиях интерфейс может отличаться. Облачные копии проходят закрытый тест; используйте доступную внешнюю JSON-копию. Облачная копия не синхронизирует книгу.</p>',
-        "support-compat": f'<p>Для ранее проверенного кандидата {baseline} — Android {android} и новее. Проверьте версию устройства и уточните совместимость конкретной сборки. <a href="/releases/">Версии приложения</a>.</p>',
-        "releases-evidence": f'<div class="resource-note"><strong>Как читать статусы версий</strong><p>Публичная история ниже отражает опубликованные релизы, но не подтверждает доступность APK. Подпись тестового кандидата {signed} (код {candidate["code"]}) подтверждена CI {checked}; это не подтверждение физической приёмки или активной выдачи. Совместимость и получение уточняйте в Ventry.</p></div>',
-        "releases-compat": f'<div class="resource-note"><strong>Совместимость ранее проверенного кандидата</strong><p>Версия {baseline}: Android {android} (API {api}) и новее. Совместимость каждого устройства не гарантируется. Это предварительная сборка; доступность и условия получения уточняйте в Ventry.</p></div>',
+        "docs-compat": f'''<p>Подписанный кандидат {signed} рассчитан на Android {android} (API {api}) и новее. Проверка конкретных моделей ещё не подтверждена; версия не означает доступность выдачи.</p>''',
+        "docs-backup": f'''<p>Порядок действий основан на проверенной инструкции для {baseline}; названия кнопок в кандидате {signed} могут отличаться. Перед обновлением сохраните внешнюю JSON-копию. Облачные копии проходят закрытый тест и не синхронизируют книгу.</p>''',
+        "support-compat": f'''<p>Подписанный кандидат {signed} рассчитан на Android {android} и новее. Физическая совместимость конкретных моделей ещё не подтверждена. <a href="/releases/#signed-candidate">Статус проверки</a>.</p>''',
+        "releases-evidence": f'''<div class="candidate-summary" id="signed-candidate"><div class="candidate-identity"><p class="resource-kicker">Подписанный кандидат</p><h3>{signed}</h3><dl><div><dt>Код версии</dt><dd>{candidate["code"]}</dd></div><div><dt>Проверка CI</dt><dd><time datetime="{candidate['verified_on']}">{checked}</time></dd></div><div><dt>Android</dt><dd>{android}+ (API {api})</dd></div></dl></div><div class="candidate-details"><p class="candidate-heading">Что изменилось с ранними публичными версиями</p><ul>{changes}</ul><p>Подпись подтверждена CI; это не подтверждение физической приёмки или активной выдачи. Публичная история ниже — отдельные опубликованные релизы. Условия получения уточняйте в Ventry.</p></div></div>''',
+        "releases-compat": f'''<div class="resource-note"><strong>Совместимость и получение</strong><p>Для {signed} требуется Android {android} (API {api}) или новее. Совместимость каждого устройства не гарантируется. Кандидат подписан для приёмки, а не для автоматической выдачи.</p></div>''',
     }
 
 
@@ -163,7 +169,7 @@ def render_card(item, heading):
           <a href="{p["gallery"]}" aria-label="Посмотреть настоящие экраны приложения {p["name"]}">
             <img src="{p["image"]}" width="{p["image_width"]}" height="{p["image_height"]}" alt="{p["image_alt"]}" loading="lazy" decoding="async">
           </a>
-          <figcaption>Экран тестовой Android-сборки <a href="{p["gallery"]}">Все снимки ↗</a></figcaption>
+          <figcaption>Архивный снимок от {date.fromisoformat(item["review"]["screenshot_date"]).strftime("%d.%m.%Y")} <a href="{p["gallery"]}">Все снимки ↗</a></figcaption>
         </figure>
       </article>'''
 

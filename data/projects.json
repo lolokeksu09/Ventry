@@ -27,11 +27,16 @@
       "api_min": 26,
       "screenshot_date": "2026-11-25",
       "signed_candidate": {
-        "version": "0.31.0-beta.10",
-        "code": 45,
-        "verified_on": "2026-11-28",
-        "revision": "0b56d0d1fbec1665b2e50814332ae0c77131e6d3",
-        "run": 46182208794
+        "version": "0.31.0-beta.12",
+        "code": 47,
+        "verified_on": "2026-12-01",
+        "revision": "320795220b46839d89c98ec4099f0d008493e1b1",
+        "run": 46647818347,
+        "changes": [
+          "Новая зелёная монограмма «Р» и обновлённый экран запуска.",
+          "Расширенная аналитика и сравнение периодов на Kotlin + Rust JNI.",
+          "Перенос финансовых операций и слоя SQLite на Kotlin с сохранением прежнего формата книги."
+        ]
       },
       "physical_acceptance": "unconfirmed",
       "distribution": "unconfirmed",
