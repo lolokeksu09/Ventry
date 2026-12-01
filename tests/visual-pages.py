@@ -7,6 +7,7 @@ from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.support.ui import WebDriverWait
 
 BASE = "http://127.0.0.1:18765"
@@ -479,12 +480,56 @@ try:
         capture(f"design-{width}-demo.png")
         if width in (390,1440):
             selected=driver.find_element(By.CSS_SELECTOR,'#week-grid .week-day[aria-pressed="true"]')
-            driver.switch_to.active_element.send_keys(Keys.TAB)
-            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});arguments[0].focus()",selected)
-            assert driver.execute_script("const c=getComputedStyle(arguments[0]);return arguments[0].matches(':focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='3px'&&c.outlineColor==='rgb(227, 213, 189)'",selected), (width,"selected date lost keyboard focus")
+            assert selected.is_enabled()
+            # Use genuine Tab traversal, not a programmatic focus-visible heuristic.
+            for _ in range(100):
+                if driver.execute_script("return document.activeElement===arguments[0]",selected):
+                    break
+                ActionChains(driver).send_keys(Keys.TAB).perform()
+            signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
+              return {active:document.activeElement===e,visible:e.matches(':focus-visible'),style:c.outlineStyle,width:c.outlineWidth,color:c.outlineColor,offset:c.outlineOffset}""",selected)
+            assert signature == {"active":True,"visible":True,"style":"solid","width":"3px","color":"rgb(227, 213, 189)","offset":"3px"}, (width,"selected date keyboard focus",signature)
             capture(f"design-{width}-demo-selected-date-focus.png")
+            # Move focus away: selected-state border must not masquerade as keyboard focus.
+            ActionChains(driver).send_keys(Keys.TAB).perform()
+            assert driver.execute_script("return document.activeElement!==arguments[0]&&getComputedStyle(arguments[0]).outlineStyle==='none'",selected)
+            # Programmatic restoration after changing dates also remains visible.
+            driver.execute_script("arguments[0].focus()",selected)
+            assert driver.execute_script("const c=getComputedStyle(arguments[0]);return document.activeElement===arguments[0]&&c.outlineWidth==='3px'&&c.outlineStyle==='solid'",selected)
     report["demo_header_geometry"] = "PASS"
     report["demo_selected_date_focus"] = "PASS"
+
+    # Full workspace theme and form contract, sampled at phone and desktop density.
+    for width,height in ((390,844),(1440,900)):
+        driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":width<800})
+        driver.get(BASE+"/raschet/?demo=1")
+        wait.until(lambda _: js("return location.hash==='#book'"))
+        palette=js("""const c=getComputedStyle(document.documentElement);return Object.fromEntries(['background','surface','elevated','line','text','muted','primary','on-primary','warning','error','selected'].map(key=>[key,c.getPropertyValue('--ventry-'+key).trim()]))""")
+        assert palette=={"background":"#101113","surface":"#191a1d","elevated":"#24262a","line":"#45474d","text":"#f2f1ee","muted":"#b0b2b8","primary":"#e3d5bd","on-primary":"#191715","warning":"#e9b66f","error":"#ffa5a5","selected":"#343237"}, (width,palette)
+        check_field = """const e=arguments[0],c=getComputedStyle(e);return {background:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,height:c.minHeight}"""
+        expected_field={"background":"rgb(16, 17, 19)","color":"rgb(242, 241, 238)","border":"rgb(69, 71, 77)","radius":"10px","height":"48px"}
+        click_visible("quick-debt")
+        assert js("return document.querySelector('#quick-dialog').open")
+        assert driver.execute_script(check_field,driver.find_element(By.ID,"quick-client")) == expected_field
+        click_visible("quick-continue")
+        assert js("return document.querySelector('#entry-dialog').open")
+        assert driver.execute_script(check_field,driver.find_element(By.CSS_SELECTOR,'#entry-form [name=amount]')) == expected_field
+        capture(f"design-{width}-demo-entry-field.png")
+        driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+        wait.until(lambda _: not js("return document.querySelector('#entry-dialog').open"))
+        for view,selector in (("history","#history-form select"),("statistics","#stats-period"),("collections","#collection-mode")):
+            driver.get(BASE+"/raschet/?demo=1#"+view)
+            wait.until(lambda _: js("return !document.querySelector('#view-"+view+"').hidden"))
+            field=driver.find_element(By.CSS_SELECTOR,selector)
+            actual=driver.execute_script(check_field,field)
+            assert actual==expected_field,(width,view,actual)
+            assert js("return document.documentElement.scrollWidth <= innerWidth"),(width,view,"overflow")
+        driver.get(BASE+"/raschet/?demo=1")
+        wait.until(lambda _: js("return location.hash==='#book'"))
+        driver.execute_cdp_cmd("Emulation.setEmulatedMedia",{"media":"print","features":[{"name":"prefers-reduced-motion","value":"reduce"}]})
+        assert js("return getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()")== "white"
+        driver.execute_cdp_cmd("Emulation.setEmulatedMedia",{"media":"screen","features":[{"name":"prefers-reduced-motion","value":"reduce"}]})
+    report["demo_theme_and_fields"] = "PASS"
 
     load("/", 390, 844)
     menu = driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle")

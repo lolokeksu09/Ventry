@@ -52,9 +52,8 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 .reach-email>span:first-child{min-width:0}
 .reach-email>svg{flex:0 0 auto;color:#d1e2d3}
 .reach-email:hover{color:#e0efb4}
-.copy-email{background:none;border:1px solid #658b6a;border-radius:5px;cursor:pointer;display:flex;align-items:center;gap:8px;color:#e9f2e6;font-size:13px;padding:10px 11px;min-height:44px;white-space:nowrap}
+.copy-email{background:none;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--ventry-text);font-size:13px;padding:10px 11px;white-space:nowrap}
 .copy-email[hidden]{display:none}
-.copy-email:hover{background:#1b4329}
 .copy-email:disabled{opacity:.6;cursor:wait}
 .copy-status{color:#d9eacb;font-size:12px;min-height:18px;margin-top:7px}
 @media(max-width:930px){
@@ -88,7 +87,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
  .contact-description{font-size:13px;margin-top:8px}
  .reach-email-actions{gap:9px}
  .reach-email{font-size:14px;line-height:1.5}
- .copy-email{padding:10px;min-height:44px}
+ .copy-email{padding:10px}
  .copy-email span{display:none}
 }
 @media(max-width:360px){
@@ -194,7 +193,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 
 
 /* Private, local-only email composition and clear touch targets. */
-.request-composer{margin-top:32px;padding:24px;border:1px solid var(--line);border-radius:var(--ventry-control-radius);background:var(--ventry-surface);scroll-margin-top:12px}
+.request-composer{margin-top:32px;padding:24px;scroll-margin-top:12px}
 .request-composer h2{margin-bottom:4px}
 .request-composer label{display:block;color:var(--ink);font-weight:600;font-size:14px;margin:18px 0 7px}
 .request-composer select,.request-composer textarea{display:block;width:100%;padding:12px}
@@ -267,8 +266,7 @@ html.ventry-js[data-request-topic="partner"] #request-controls[hidden] #request-
 html.ventry-js .copy-email[hidden]{display:flex;visibility:hidden}
 #request-hint{min-height:3em}
 
-.copy-email{border-color:var(--ventry-control-border);border-radius:var(--ventry-control-radius);min-height:var(--ventry-touch-min)}
-.copy-email:hover,.request-actions button:hover{background:var(--ventry-control-hover)}
+.request-actions button:hover{background:var(--ventry-control-hover)}
 @media(prefers-reduced-motion:reduce){.ventry-amoled *, .ventry-amoled *::before,.ventry-amoled *::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
 
 .request-preview{background:none;border:0;color:var(--ventry-text);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:8px 0;cursor:pointer}
