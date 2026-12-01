@@ -35,3 +35,37 @@ class CatalogTests(unittest.TestCase):
                 catalog.validate(items)
         with self.assertRaises(ValueError):
             catalog.validate(self.data + self.data)
+
+    def test_product_evidence_matches_all_pages(self):
+        item = catalog.validate(self.data)[0]
+        fragments = catalog.reviewed_fragments(item)
+        self.assertEqual(len(fragments), 8)
+        for path, keys in catalog.REVIEW_PAGES.items():
+            original = (catalog.SITE / path).read_text(encoding="utf-8")
+            self.assertEqual(original, catalog.replace_review_blocks(original, keys, fragments))
+        self.assertNotIn("github.com", "".join(fragments.values()))
+        self.assertNotIn(".apk", "".join(fragments.values()))
+        self.assertIn("не подтверждение физической приёмки", fragments["releases-evidence"])
+
+    def test_availability_is_fail_closed(self):
+        for field in ("physical_acceptance", "distribution", "cloud_backup", "book_sync"):
+            items = copy.deepcopy(self.data)
+            items[0]["review"][field] = "available"
+            with self.assertRaises(ValueError):
+                catalog.validate(items)
+
+    def test_bad_evidence_rejected(self):
+        for field, value in (("docs_tag", "raschet-v9.9.9-beta.1-rc.1"), ("api_min", 25), ("screenshot_date", "2026-02-31")):
+            items = copy.deepcopy(self.data)
+            items[0]["review"][field] = value
+            with self.assertRaises(ValueError):
+                catalog.validate(items)
+        items = copy.deepcopy(self.data)
+        items[0]["review"]["signed_candidate"]["version"] = '<script>alert(1)</script>'
+        with self.assertRaises(ValueError):
+            catalog.validate(items)
+
+    def test_review_marker_integrity(self):
+        fragments = catalog.reviewed_fragments(self.data[0])
+        with self.assertRaises(ValueError):
+            catalog.replace_review_blocks("<p>missing markers</p>", ("docs-compat",), fragments)

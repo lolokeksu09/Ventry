@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic build-time cards for the reviewed Ventry project catalog."""
 import argparse
+from datetime import date
 import html
 import json
 from pathlib import Path
@@ -14,7 +15,84 @@ START = "      <!-- PROJECTS:START -->"
 END = "      <!-- PROJECTS:END -->"
 FIELDS = {"id", "name", "category", "platform", "description", "features", "product",
           "demo", "icon", "image", "image_alt", "image_width", "image_height", "gallery",
-          "releases", "docs", "featured"}
+          "releases", "docs", "featured", "review"}
+
+def validate_review(review):
+    if not isinstance(review, dict) or set(review) != {
+        "docs_tag", "android_min", "api_min", "screenshot_date", "signed_candidate",
+        "physical_acceptance", "distribution", "cloud_backup", "book_sync",
+    }:
+        raise ValueError("Invalid reviewed product evidence")
+    tag = review["docs_tag"]
+    if not isinstance(tag, str) or not re.fullmatch(r"raschet-v\d+\.\d+\.\d+-beta\.\d+-rc\.\d+", tag):
+        raise ValueError("Invalid documentation baseline tag")
+    # Historical reviewed notes survive when the recent-release window advances.
+    notes = json.loads((ROOT / "data/raschet-release-notes.json").read_text(encoding="utf-8"))
+    if tag not in notes:
+        raise ValueError("Documentation baseline has no reviewed release notes")
+    if review["android_min"] != "8.0" or type(review["api_min"]) is not int or review["api_min"] != 26:
+        raise ValueError("Unreviewed compatibility baseline")
+    candidate = review["signed_candidate"]
+    if not isinstance(candidate, dict) or set(candidate) != {"version", "code", "verified_on", "revision", "run"}:
+        raise ValueError("Invalid signed candidate evidence")
+    if not isinstance(candidate["version"], str) or not re.fullmatch(r"\d+\.\d+\.\d+-beta\.\d+", candidate["version"]):
+        raise ValueError("Invalid candidate version")
+    if type(candidate["code"]) is not int or candidate["code"] <= 0 or type(candidate["run"]) is not int or candidate["run"] <= 0:
+        raise ValueError("Invalid candidate identifiers")
+    if not isinstance(candidate["revision"], str) or not re.fullmatch(r"[a-f0-9]{40}", candidate["revision"]):
+        raise ValueError("Invalid candidate revision")
+    for value in (review["screenshot_date"], candidate["verified_on"]):
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            raise ValueError("Invalid evidence date")
+        date.fromisoformat(value)
+    # A different availability claim needs a reviewed contract change, not a JSON toggle.
+    for field, permitted in (("physical_acceptance", "unconfirmed"), ("distribution", "unconfirmed"),
+                             ("cloud_backup", "closed_test"), ("book_sync", "not_available")):
+        if review[field] != permitted:
+            raise ValueError("Unreviewed availability claim: " + field)
+    return review
+
+
+def reviewed_fragments(item):
+    r = validate_review(item["review"])
+    baseline = html.escape(r["docs_tag"].removeprefix("raschet-v").replace("-rc.", " RC "))
+    android = html.escape(r["android_min"])
+    api = r["api_min"]
+    candidate = r["signed_candidate"]
+    signed = html.escape(candidate["version"])
+    checked = date.fromisoformat(candidate["verified_on"]).strftime("%d.%m.%Y")
+    captured = date.fromisoformat(r["screenshot_date"]).strftime("%d.%m.%Y")
+    return {
+        "product-compat": f'<p><strong>Для рабочего учёта:</strong> реальные карточки и операции, планы возврата, архив, защита входа и резервные копии. Проверенный ранее кандидат {baseline} рассчитан на Android {android} и новее. Доступность сборки и условия получения уточняются у Ventry. <a href="/docs/#get-app">Порядок получения и обновления</a>.</p>',
+        "product-gallery": f'<p>Тестовая Android-сборка от {captured}. Эти снимки не показывают все изменения новых кандидатов. На экранах — вымышленные записи. Нажмите на снимок, чтобы увеличить.</p>',
+        "product-cloud": '<p class="feature-source">Облачное резервное копирование проходит закрытое тестирование. Это копии для восстановления, а не синхронизация книги между устройствами. Облачная синхронизация книги и автоматические списания не входят в текущую реализацию. О готовности лицензируемой версии сообщит Ventry.</p>',
+        "docs-compat": f'<p>Для ранее проверенного кандидата {baseline} требуется Android {android} или новее. Совместимость конкретной модели и новой сборки уточняется отдельно.</p>',
+        "docs-backup": f'<p>Названия действий ниже соответствуют проверенному кандидату {baseline}. В других версиях интерфейс может отличаться. Облачные копии проходят закрытый тест; используйте доступную внешнюю JSON-копию. Облачная копия не синхронизирует книгу.</p>',
+        "support-compat": f'<p>Для ранее проверенного кандидата {baseline} — Android {android} и новее. Проверьте версию устройства и уточните совместимость конкретной сборки. <a href="/releases/">Версии приложения</a>.</p>',
+        "releases-evidence": f'<div class="resource-note"><strong>Как читать статусы версий</strong><p>Публичная история ниже отражает опубликованные релизы, но не подтверждает доступность APK. Подпись тестового кандидата {signed} (код {candidate["code"]}) подтверждена CI {checked}; это не подтверждение физической приёмки или активной выдачи. Совместимость и получение уточняйте в Ventry.</p></div>',
+        "releases-compat": f'<div class="resource-note"><strong>Совместимость ранее проверенного кандидата</strong><p>Версия {baseline}: Android {android} (API {api}) и новее. Совместимость каждого устройства не гарантируется. Это предварительная сборка; доступность и условия получения уточняйте в Ventry.</p></div>',
+    }
+
+
+# Inline markers preserve surrounding semantics, search indexes, layout and no-JS.
+REVIEW_PAGES = {
+    "projects/raschet/index.html": ("product-compat", "product-gallery", "product-cloud"),
+    "docs/index.html": ("docs-compat", "docs-backup"),
+    "support/index.html": ("support-compat",),
+    "releases/index.html": ("releases-evidence", "releases-compat"),
+}
+
+
+def replace_review_blocks(page, keys, fragments):
+    for key in keys:
+        start, end = f"<!-- REVIEW:{key}:START -->", f"<!-- REVIEW:{key}:END -->"
+        if page.count(start) != 1 or page.count(end) != 1:
+            raise ValueError("Expected one reviewed fragment: " + key)
+        before, remaining = page.split(start)
+        _, after = remaining.split(end)
+        page = before + start + fragments[key] + end + after
+    return page
+
 
 def validate(data):
     if not isinstance(data, list) or not data:
@@ -50,6 +128,7 @@ def validate(data):
             raise ValueError("Product route must match project id")
         if urlsplit(item["gallery"]).path != item["product"]:
             raise ValueError("Gallery must belong to product")
+        validate_review(item["review"])
         if type(item["featured"]) is not bool:
             raise ValueError("Invalid featured flag")
         for k in ("image_width", "image_height"):
@@ -110,7 +189,20 @@ def main():
             raise SystemExit(f"FAIL: catalog differs from reviewed metadata: {path.name}")
         if args.write:
             path.write_text(new, encoding="utf-8")
-    print(f"PASS: {len(data)} reviewed project records")
+    # Raschet evidence is held in its catalog record, not another public registry.
+    raschet = next((p for p in data if p["id"] == "raschet"), None)
+    if raschet is None:
+        raise ValueError("Missing Raschet product evidence")
+    fragments = reviewed_fragments(raschet)
+    for path, keys in REVIEW_PAGES.items():
+        target = SITE / path
+        old = target.read_text(encoding="utf-8")
+        new = replace_review_blocks(old, keys, fragments)
+        if args.check and old != new:
+            raise SystemExit("FAIL: reviewed product evidence differs: " + path)
+        if args.write:
+            target.write_text(new, encoding="utf-8")
+    print(f"PASS: {len(data)} reviewed project records, {len(fragments)} product evidence fragments")
 
 if __name__ == "__main__":
     main()
