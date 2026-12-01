@@ -57,7 +57,7 @@
         <div class="knowledge-search-row"><input id="docs-search" data-knowledge-search type="search" maxlength="120" placeholder="Например, JSON" autocomplete="off"><button type="button" class="knowledge-reset" data-knowledge-reset>Сбросить</button></div>
         <div class="knowledge-filters" role="group" aria-label="Темы"><button type="button" data-knowledge-filter="all" aria-pressed="true">Все</button><button type="button" data-knowledge-filter="start" aria-pressed="false">Начало работы</button><button type="button" data-knowledge-filter="operations" aria-pressed="false">Учёт</button><button type="button" data-knowledge-filter="data" aria-pressed="false">Сохранность данных</button></div>
         <p data-knowledge-count role="status" aria-live="polite"></p>
-        <p data-knowledge-empty hidden>Ничего не найдено. Измените запрос или <a href="/contact/?topic=support#request">напишите в поддержку</a>.</p>
+        <p data-knowledge-empty hidden>Ничего не найдено. Попробуйте другое слово или <a href="/explore/">поиск по всему сайту</a>.</p>
       </div>
       <aside class="knowledge-index" aria-label="Содержание документации"><p class="resource-kicker">Содержание</p><nav aria-label="Разделы инструкции"><a href="#start-title">Быстрый старт</a><a href="#get-app">Получение Android-версии</a><a href="#daily-work">Работа с книгой</a><a href="#backup">Резервные копии</a><a href="#restore">Прежняя веб-книга</a><a href="#help-title">Помощь</a></nav></aside>
       <div class="knowledge-main">
@@ -71,7 +71,7 @@
         </ol>
         <div class="resource-note"><strong>Важно</strong><p>Демо не хранит вашу рабочую книгу. Изменения исчезают после перезагрузки. Не вводите реальные данные клиентов.</p></div>
       </section>
-      <section class="resource-block" data-knowledge-item="start" aria-labelledby="get-app">
+      <section class="resource-block" data-knowledge-item="start" data-knowledge-keywords="установка apk совместимость" aria-labelledby="get-app">
         <p class="resource-kicker">Android · получение</p><h2 id="get-app">Как получить приложение</h2>
         <p>На сайте можно познакомиться с продуктом и попробовать демо: книга, фильтры, возврат долгов, карточка клиента, аналитика и отчёты на вымышленных записях. Android-версия предоставляется отдельно. Сайт не принимает платежи, не выдаёт APK автоматически, а запрос не является покупкой или подтверждением доступности.</p>
         <div class="knowledge-task-list">
@@ -92,7 +92,7 @@
           <article><h3>Найти операцию</h3><p>Отфильтруйте историю по клиенту, дате и типу операции.</p><a class="resource-link" href="/raschet/?demo=1&amp;scenario=history">Попробовать ↗</a></article>
         </div>
       </section>
-      <section class="resource-block" data-knowledge-item="data" aria-labelledby="backup">
+      <section class="resource-block" data-knowledge-item="data" data-knowledge-keywords="бэкап backup резервирование" aria-labelledby="backup">
         <p class="resource-kicker">Android · сохранность данных</p><h2 id="backup">Резервные копии и обновления</h2>
         <!-- REVIEW:docs-backup:START --><p>Названия действий ниже соответствуют проверенному кандидату 0.29.0-beta.1 RC 2. В других версиях интерфейс может отличаться. Облачные копии проходят закрытый тест; используйте доступную внешнюю JSON-копию. Облачная копия не синхронизирует книгу.</p><!-- REVIEW:docs-backup:END -->
         <div class="knowledge-task-list">

@@ -6,8 +6,7 @@
 document.documentElement.classList.add('ventry-js');
 // Preserve initial contact form geometry before its handlers are installed.
 if (/^\/contact(?:\/index\.html|\/)?$/.test(location.pathname)) {
-  const requested = new URLSearchParams(location.search).get('topic');
-  document.documentElement.dataset.requestTopic = ['raschet','support','partner'].includes(requested) ? requested : 'raschet';
+  document.documentElement.dataset.requestTopic = readRequestRoute(location.search).topic;
 }
 
 function initNavigation() {
@@ -95,6 +94,23 @@ if (copyEmailButton && copyEmailStatus && emailLink) {
 }
 }
 
+// Only fixed, reviewed route tokens can initialize the composer.
+function readRequestRoute(search) {
+  const params=new URLSearchParams(search);
+  const single=name=>{const values=params.getAll(name);return values.length===1?values[0]:'';};
+  const requested=single('topic');
+  const topic=['raschet','support','partner'].includes(requested)?requested:'raschet';
+  const issue=single('issue');
+  const purpose=single('purpose');
+  const templates=new Map([
+    ['update','Проблема: установка или обновление Android-приложения.\nТочный текст ошибки: \nЧто уже проверено: '],
+    ['availability','Проблема: не открывается сайт или демо.\nЧто не открывается: \nРезультат проверки доступности: '],
+    ['backup','Проблема: резервная копия или перенос книги.\nНа каком шаге возникла ошибка: \nТочный текст ошибки: '],
+    ['report','Что произошло: \nШаги воспроизведения: \nОжидаемый результат: ']
+  ]);
+  return {topic,purpose:topic==='raschet'&&['first','update','compatibility','terms'].includes(purpose)?purpose:'',
+    message:topic==='support'?(templates.get(issue)||''):''};
+}
   const topics = new Map([
     ['raschet', ['Расчёт: получение Android-приложения', 'Напишите, для каких задач нужен «Расчёт», и что хотите уточнить об Android-версии.']],
     ['support', ['Ventry: вопрос или ошибка', 'Укажите страницу или приложение, что произошло и как повторить проблему. Не указывайте данные клиентов.']],
@@ -110,17 +126,18 @@ if (copyEmailButton && copyEmailStatus && emailLink) {
   // URLSearchParams normalizes malformed Unicode; mailto requires percent-encoded spaces.
   const encode = value => new URLSearchParams([['v', value]]).toString().slice(2).replace(/\+/g, '%20');
   function buildRequestDraft(input) {
-    const [subject, guidance] = topics.get(input.topic) || topics.get('raschet');
+    const topic = topics.has(input.topic) ? input.topic : 'raschet';
+    const [subject, guidance] = topics.get(topic);
     const clean = (field, max) => field.slice(0, max).replace(/[\r\n\t]+/g, ' ').trim();
     const lines = [];
-    if (input.topic === 'raschet' && purposes.has(input.purpose)) lines.push('Цель обращения: ' + purposes.get(input.purpose));
-    if (input.topic !== 'partner') {
+    if (topic === 'raschet' && purposes.has(input.purpose)) lines.push('Цель обращения: ' + purposes.get(input.purpose));
+    if (topic !== 'partner') {
       for (const [label, field, max] of [['Модель', input.device, 80], ['Android', input.android, 24], ['Версия приложения', input.version, 64]]) {
         const value = clean(field, max);
         if (value) lines.push(label + ': ' + value);
       }
     }
-    const messageBody = input.message.slice(0, 800).trim().replace(/\r?\n/g, '\r\n');
+    const messageBody = input.message.slice(0, 800).trim().replace(/\r\n|\r|\n/g, '\r\n');
     const body = [lines.join('\r\n'), messageBody].filter(Boolean).join('\r\n\r\n');
     return {subject, guidance, body, text: 'Кому: ' + recipient + '\nТема: ' + subject + '\n\n' + body};
   }
@@ -138,6 +155,7 @@ if (requestControls) {
   const status = document.querySelector('#request-status');
   const fallback = document.querySelector('#request-fallback');
   const manual = document.querySelector('#request-text');
+  const preview = document.querySelector('#request-preview');
   const context = document.querySelector('#request-context');
   const purposeGroup = document.querySelector('#request-purpose-group');
   const purpose = document.querySelector('#request-purpose');
@@ -145,8 +163,10 @@ if (requestControls) {
   const android = document.querySelector('#request-android');
   const version = document.querySelector('#request-version');
   let revision = 0;
-  const requested = new URLSearchParams(location.search).get('topic');
-  if (topics.has(requested)) topic.value = requested;
+  const route=readRequestRoute(location.search);
+  topic.value=route.topic;
+  purpose.value=route.purpose;
+  message.value=route.message;
   const draft = () => buildRequestDraft({topic:topic.value,purpose:purpose.value,message:message.value,device:device.value,android:android.value,version:version.value});
   const refresh = () => {
     revision += 1;
@@ -164,6 +184,16 @@ if (requestControls) {
   purpose.addEventListener('change', refresh);
   message.addEventListener('input', refresh);
   [device, android, version].forEach(field => field.addEventListener('input', refresh));
+  const revealDraft = value => {
+    manual.value=value.text;
+    fallback.hidden=false;
+    manual.focus();
+    manual.select();
+  };
+  preview.addEventListener('click',()=>{
+    revealDraft(draft());
+    status.textContent='Черновик готов. Его можно выделить и скопировать вручную.';
+  });
   copy.addEventListener('click', async () => {
     const value = draft();
     const currentRevision = revision;
@@ -173,10 +203,7 @@ if (requestControls) {
       if (currentRevision === revision) status.textContent = 'Письмо скопировано. Вставьте его в почтовое приложение.';
     } catch {
       if (currentRevision !== revision) return;
-      manual.value = value.text;
-      fallback.hidden = false;
-      manual.focus();
-      manual.select();
+      revealDraft(value);
       status.textContent = 'Автокопирование недоступно. Скопируйте выделенный текст вручную.';
     } finally {
       copy.disabled = false;

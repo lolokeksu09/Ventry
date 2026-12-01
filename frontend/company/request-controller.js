@@ -11,6 +11,7 @@ if (requestControls) {
   const status = document.querySelector('#request-status');
   const fallback = document.querySelector('#request-fallback');
   const manual = document.querySelector('#request-text');
+  const preview = document.querySelector('#request-preview');
   const context = document.querySelector('#request-context');
   const purposeGroup = document.querySelector('#request-purpose-group');
   const purpose = document.querySelector('#request-purpose');
@@ -18,8 +19,10 @@ if (requestControls) {
   const android = document.querySelector('#request-android');
   const version = document.querySelector('#request-version');
   let revision = 0;
-  const requested = new URLSearchParams(location.search).get('topic');
-  if (topics.has(requested)) topic.value = requested;
+  const route=readRequestRoute(location.search);
+  topic.value=route.topic;
+  purpose.value=route.purpose;
+  message.value=route.message;
   const draft = () => buildRequestDraft({topic:topic.value,purpose:purpose.value,message:message.value,device:device.value,android:android.value,version:version.value});
   const refresh = () => {
     revision += 1;
@@ -37,6 +40,16 @@ if (requestControls) {
   purpose.addEventListener('change', refresh);
   message.addEventListener('input', refresh);
   [device, android, version].forEach(field => field.addEventListener('input', refresh));
+  const revealDraft = value => {
+    manual.value=value.text;
+    fallback.hidden=false;
+    manual.focus();
+    manual.select();
+  };
+  preview.addEventListener('click',()=>{
+    revealDraft(draft());
+    status.textContent='Черновик готов. Его можно выделить и скопировать вручную.';
+  });
   copy.addEventListener('click', async () => {
     const value = draft();
     const currentRevision = revision;
@@ -46,10 +59,7 @@ if (requestControls) {
       if (currentRevision === revision) status.textContent = 'Письмо скопировано. Вставьте его в почтовое приложение.';
     } catch {
       if (currentRevision !== revision) return;
-      manual.value = value.text;
-      fallback.hidden = false;
-      manual.focus();
-      manual.select();
+      revealDraft(value);
       status.textContent = 'Автокопирование недоступно. Скопируйте выделенный текст вручную.';
     } finally {
       copy.disabled = false;

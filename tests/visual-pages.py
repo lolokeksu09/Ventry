@@ -323,7 +323,7 @@ try:
 
         load("/explore/", width, height)
         assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == expected_navigation
-        assert js("return document.querySelectorAll('.directory-entry').length") == 24
+        assert js("return document.querySelectorAll('.directory-entry').length") == 27
         assert js("return document.querySelectorAll('.ventry-footer-group').length") == 3
         assert driver.find_element(By.ID, "directory-search").is_displayed()
         assert driver.find_element(By.CSS_SELECTOR,'header .header-search[aria-current="page"]').is_displayed()
@@ -474,6 +474,16 @@ try:
     driver.refresh()
     assert js("return document.querySelector('#request-message').value") == ""
     report["local_email_draft"] = "PASS"
+    load("/contact/?topic=support&issue=update&message=SECRET#request",390,844)
+    assert "Точный текст ошибки" in js("return document.querySelector('#request-message').value")
+    assert "SECRET" not in js("return document.querySelector('#request-message').value")
+    click_visible("request-preview")
+    assert js("return !document.querySelector('#request-fallback').hidden")
+    assert "Точный текст ошибки" in js("return document.querySelector('#request-text').value")
+    js("const m=document.querySelector('#request-message');m.value='Проверка';m.dispatchEvent(new Event('input'))")
+    assert js("return document.querySelector('#request-fallback').hidden")
+    assert js("return document.querySelector('#request-text').value")==""
+    report["diagnostic_template_and_preview"]="PASS"
     # Optional device information is included only for product/support drafts.
     load("/contact/?topic=support#request", 390, 844)
     for field, value in (("request-device", "Test & model"), ("request-android", "15"), ("request-version", "0.29")):
@@ -523,6 +533,10 @@ try:
     js("location.hash=\'update-error\'")
     wait.until(lambda _: js("return document.querySelector(\'#update-error\').open && !document.querySelector(\'#update-error\').hidden"))
     assert js("return document.querySelector(\'[data-knowledge-filter=all]\').getAttribute(\'aria-pressed\')") == "true"
+    search = driver.find_element(By.ID,"support-search")
+    search.send_keys("конфликт—подписи")
+    assert js("return !document.querySelector('#update-error').hidden")
+    assert js("return document.querySelectorAll('[data-knowledge-item]:not([hidden])').length")==1
     report["knowledge_search"] = "PASS"
     report["contextual_help"] = "PASS"
     load("/",390,844)
@@ -530,6 +544,9 @@ try:
     wait.until(lambda _: js("return location.pathname") == "/explore/")
     assert driver.find_element(By.ID,"directory-search").is_displayed()
     directory = driver.find_element(By.ID, "directory-search")
+    directory.send_keys("БЭКАП")
+    assert js("return document.querySelector('.directory-entry:not([hidden]) a').hash") == "#backup"
+    directory.clear()
     directory.send_keys("резервная копия")
     assert js("return document.querySelectorAll('.directory-entry:not([hidden])').length") == 1
     assert js("return document.querySelector('.directory-entry:not([hidden]) a').hash") == "#backup"
@@ -571,7 +588,7 @@ try:
 
     driver.execute_cdp_cmd("Emulation.setScriptExecutionDisabled", {"value": True})
     driver.get(BASE + "/explore/")
-    assert len(driver.find_elements(By.CSS_SELECTOR, ".directory-entry")) == 24
+    assert len(driver.find_elements(By.CSS_SELECTOR, ".directory-entry")) == 27
     assert not driver.find_element(By.CSS_SELECTOR, "[data-knowledge-controls]").is_displayed()
     driver.get(BASE + "/status/")
     assert driver.find_element(By.ID, "availability-summary").text == "Проверка ещё не выполнена."

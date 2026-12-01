@@ -281,3 +281,5 @@ html.ventry-js .copy-email[hidden]{display:flex;visibility:hidden}
 .copy-email{border-color:var(--ventry-control-border);border-radius:var(--ventry-control-radius);min-height:var(--ventry-touch-min)}
 .copy-email:hover,.request-actions button:hover{background:var(--ventry-control-hover)}
 @media(prefers-reduced-motion:reduce){.ventry-amoled *, .ventry-amoled *::before,.ventry-amoled *::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
+
+.request-preview{background:none;border:0;color:var(--ventry-text);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:8px 0;cursor:pointer}
