@@ -202,6 +202,7 @@ if (requestControls) {
     mail.href = 'mailto:' + recipient + '?subject=' + encode(value.subject) + '&body=' + encode(value.body);
     status.textContent = '';
     fallback.hidden = true;
+    preview.setAttribute('aria-expanded','false');
     manual.value = '';
   };
   topic.addEventListener('change', refresh);
@@ -218,6 +219,7 @@ if (requestControls) {
   const revealDraft = value => {
     manual.value=value.text;
     fallback.hidden=false;
+    preview.setAttribute('aria-expanded','true');
     manual.focus();
     manual.select();
   };

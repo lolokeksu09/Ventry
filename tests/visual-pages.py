@@ -7,6 +7,7 @@ from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.support.ui import WebDriverWait
 
 BASE = "http://127.0.0.1:18765"
@@ -374,7 +375,7 @@ try:
                 const c=getComputedStyle(e),r=e.getBoundingClientRect();
                 return {bg:c.backgroundColor,color:c.color,radius:c.borderRadius,minHeight:c.minHeight,font:c.fontFamily,size:c.fontSize,weight:c.fontWeight,line:c.lineHeight,h:Math.round(r.height)};
               }),
-              fields:[...document.querySelectorAll('.knowledge-search-row input,#request-topic,#request-device')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
+              fields:[...document.querySelectorAll('.knowledge-search-row input,#request-topic,#request-purpose,#request-device,#request-android,#request-version')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
                 const c=getComputedStyle(e);return {bg:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,minHeight:c.minHeight,size:c.fontSize};
               })
             }""")
@@ -384,10 +385,14 @@ try:
                 if primary_baseline is None:
                     primary_baseline = item
                 assert item == primary_baseline, (width,route,item,primary_baseline)
+                assert item == {"bg":"rgb(241, 240, 232)","color":"rgb(20, 51, 35)","radius":"6px","minHeight":"46px","font":'"Golos Text", system-ui, sans-serif',"size":"14px","weight":"600","line":"19.6px"}, (width,route,item,"accepted V-11 primary baseline")
             for item in signature_controls["fields"]:
                 if field_baseline is None:
                     field_baseline = item
                 assert item == field_baseline, (width,route,item,field_baseline)
+                assert item == {"bg":"rgb(5, 9, 7)","color":"rgb(238, 242, 233)","border":"rgb(85, 118, 98)","radius":"6px","minHeight":"48px","size":"16px"}, (width,route,item,"accepted V-11 field baseline")
+            if route == "/contact/":
+                assert js("""const e=document.querySelector('#request-message'),c=getComputedStyle(e);return c.backgroundColor==='rgb(5, 9, 7)'&&c.color==='rgb(238, 242, 233)'&&c.borderRadius==='6px'&&c.fontSize==='16px'&&parseFloat(c.minHeight)>=112""")
             design_signatures[route] = signature_controls
             if width <= 930:
                 driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle").click()
@@ -434,6 +439,28 @@ try:
     report["shared_header_cross_page"] = "PASS"
     report["shared_footer_and_skip_cross_page"] = "PASS"
 
+    # Test real computed hover/focus states, not token names or screenshots alone.
+    for width,height in ((390,844),(1440,900)):
+        for route,selector in (("/",".hero-primary"),("/projects/raschet/",".primary-button"),("/contact/","#request-mail")):
+            load(route,width,height)
+            action=driver.find_element(By.CSS_SELECTOR,selector)
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",action)
+            point=driver.execute_script("const r=arguments[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}",action)
+            if width > 800:
+                driver.execute_cdp_cmd("Input.dispatchMouseEvent",{"type":"mouseMoved",**point})
+                assert driver.execute_script("return getComputedStyle(arguments[0]).backgroundColor==='rgb(206, 229, 204)'",action), (width,route,"hover paint")
+            driver.execute_cdp_cmd("Input.dispatchMouseEvent",{"type":"mouseMoved","x":0,"y":0})
+            # Tab establishes keyboard modality, then target receives focus without an action.
+            driver.switch_to.active_element.send_keys(Keys.TAB)
+            driver.execute_script("arguments[0].focus()",action)
+            assert driver.execute_script("const c=getComputedStyle(arguments[0]);return arguments[0].matches(':focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='2px'&&c.outlineColor==='rgb(197, 225, 162)'",action), (width,route,"keyboard focus")
+        load("/contact/",width,height)
+        field=driver.find_element(By.ID,"request-message")
+        driver.execute_script("arguments[0].focus()",field)
+        assert driver.execute_script("const c=getComputedStyle(arguments[0]);return c.outlineWidth==='2px'&&c.outlineStyle==='solid'&&c.outlineOffset==='2px'",field), (width,"textarea focus")
+        capture(f"design-{width}-contact-focus.png")
+    report["shared_control_states"] = "PASS"
+
     # The demo has its own app visual language but shares touch/focus contracts.
     for width,height in ((320,760),(360,800),(390,844),(430,900),(768,1000),(900,600),(1024,768),(1440,900),(1920,1080)):
         driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":width<800})
@@ -451,7 +478,85 @@ try:
             assert max(date["bottom"],badge["bottom"]) <= min(size["y"],reset["y"])+1, (width,header_geometry)
             assert min(size["h"],reset["h"]) >= 44 and abs(size["y"]-reset["y"]) <= 1, (width,header_geometry)
         capture(f"design-{width}-demo.png")
+        if width in (390,1440):
+            # Always use Tuesday of a completed week. Today's week may start with
+            # the selected Monday and contain only disabled future dates.
+            click_visible("calendar-prev")
+            week=driver.find_elements(By.CSS_SELECTOR,"#week-grid .week-day")
+            assert len(week)==7 and all(day.is_enabled() for day in week)
+            preceding_day=week[0].get_attribute("data-day")
+            selected_day=week[1].get_attribute("data-day")
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",week[1])
+            wait.until(lambda _: driver.execute_script("const e=arguments[0],r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))",week[1]))
+            week[1].click()
+            selected=driver.find_element(By.CSS_SELECTOR,f'#week-grid .week-day[data-day="{selected_day}"][aria-pressed="true"]')
+            assert selected.is_enabled()
+            assert driver.execute_script("return document.activeElement===arguments[0]",selected)
+            assert driver.execute_script("return getComputedStyle(arguments[0]).transitionDuration.split(',').every(t=>parseFloat(t)===0)",selected), (width,"reduced motion must not create transitions")
+            # Real reverse/forward keyboard traversal through the enabled Monday.
+            ActionChains(driver).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
+            wait.until(lambda _: js("return document.activeElement.dataset.day") == preceding_day)
+            ActionChains(driver).send_keys(Keys.TAB).perform()
+            wait.until(lambda _: driver.execute_script("return document.activeElement===arguments[0]",selected))
+            signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
+              return {active:document.activeElement===e,visible:e.matches(':focus-visible'),style:c.outlineStyle,width:c.outlineWidth,color:c.outlineColor,offset:c.outlineOffset}""",selected)
+            expected_focus = {"active":True,"visible":True,"style":"solid","width":"3px","color":"rgb(227, 213, 189)","offset":"3px"}
+            if signature != expected_focus:
+                evidence=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e),matches=[];
+                  function visit(rules){for(const rule of rules){if(rule.selectorText&&rule.style&&rule.style.cssText.includes('outline')&&e.matches(rule.selectorText))matches.push([rule.selectorText,rule.style.cssText]);else if(rule.cssRules&&(!rule.conditionText||matchMedia(rule.conditionText).matches))visit(rule.cssRules);}}
+                  for(const sheet of document.styleSheets)visit(sheet.cssRules);
+                  return {html:e.outerHTML,rootClass:document.documentElement.className,transition:c.transitionDuration,vars:['--ventry-native-action-focus-width','--ventry-focus','--ventry-focus-offset'].map(k=>[k,c.getPropertyValue(k)]),matches};""",selected)
+                capture(f"design-{width}-demo-selected-date-failure.png")
+                raise AssertionError((width,"selected date keyboard focus",signature,evidence))
+            capture(f"design-{width}-demo-selected-date-focus.png")
+            # Move focus away: selected-state border must not masquerade as keyboard focus.
+            # The selected date may be the last enabled day; reverse traversal has a preceding control.
+            ActionChains(driver).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
+            wait.until(lambda _: driver.execute_script("return document.activeElement!==arguments[0]",selected))
+            blur_signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
+              return {active:document.activeElement===e,focused:e.matches(':focus'),width:c.outlineWidth,style:c.outlineStyle,pressed:e.getAttribute('aria-pressed'),next:document.activeElement.outerHTML.slice(0,200)}""",selected)
+            # Chromium can retain a computed outline-width even when outline-style is none.
+            # The rendering contract is no visible outline, preserved selection, and actual focus departure.
+            assert not blur_signature["active"] and not blur_signature["focused"] and (blur_signature["style"]=="none" or blur_signature["width"]=="0px") and blur_signature["pressed"]=="true", (width,"selected date blur",blur_signature)
+            assert js("return document.activeElement.dataset.day") == preceding_day
+            assert js("""const e=document.activeElement,c=getComputedStyle(e);return e.matches('#week-grid .calendar-day:focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='3px'&&c.outlineColor==='rgb(227, 213, 189)'"""), (width,"adjacent date keyboard focus")
+            # Programmatic restoration after changing dates also remains visible.
+            driver.execute_script("arguments[0].focus()",selected)
+            assert driver.execute_script("const c=getComputedStyle(arguments[0]);return document.activeElement===arguments[0]&&c.outlineWidth==='3px'&&c.outlineStyle==='solid'",selected)
     report["demo_header_geometry"] = "PASS"
+    report["demo_selected_date_focus"] = "PASS"
+
+    # Full workspace theme and form contract, sampled at phone and desktop density.
+    for width,height in ((390,844),(1440,900)):
+        driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":width<800})
+        driver.get(BASE+"/raschet/?demo=1")
+        wait.until(lambda _: js("return location.hash==='#book'"))
+        palette=js("""const c=getComputedStyle(document.documentElement);return Object.fromEntries(['background','surface','elevated','line','text','muted','primary','on-primary','warning','error','selected'].map(key=>[key,c.getPropertyValue('--ventry-'+key).trim()]))""")
+        assert palette=={"background":"#101113","surface":"#191a1d","elevated":"#24262a","line":"#45474d","text":"#f2f1ee","muted":"#b0b2b8","primary":"#e3d5bd","on-primary":"#191715","warning":"#e9b66f","error":"#ffa5a5","selected":"#343237"}, (width,palette)
+        check_field = """const e=arguments[0],c=getComputedStyle(e);return {background:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,height:c.minHeight}"""
+        expected_field={"background":"rgb(16, 17, 19)","color":"rgb(242, 241, 238)","border":"rgb(69, 71, 77)","radius":"10px","height":"48px"}
+        click_visible("quick-debt")
+        assert js("return document.querySelector('#quick-dialog').open")
+        assert driver.execute_script(check_field,driver.find_element(By.ID,"quick-client")) == expected_field
+        click_visible("quick-continue")
+        assert js("return document.querySelector('#entry-dialog').open")
+        assert driver.execute_script(check_field,driver.find_element(By.CSS_SELECTOR,'#entry-form [name=amount]')) == expected_field
+        capture(f"design-{width}-demo-entry-field.png")
+        driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+        wait.until(lambda _: not js("return document.querySelector('#entry-dialog').open"))
+        for view,selector in (("history","#history-client"),("statistics","#stats-period"),("collections","#collection-mode")):
+            driver.get(BASE+"/raschet/?demo=1#"+view)
+            wait.until(lambda _: js("return !document.querySelector('#view-"+view+"').hidden"))
+            field=driver.find_element(By.CSS_SELECTOR,selector)
+            actual=driver.execute_script(check_field,field)
+            assert actual==expected_field,(width,view,actual)
+            assert js("return document.documentElement.scrollWidth <= innerWidth"),(width,view,"overflow")
+        driver.get(BASE+"/raschet/?demo=1")
+        wait.until(lambda _: js("return location.hash==='#book'"))
+        driver.execute_cdp_cmd("Emulation.setEmulatedMedia",{"media":"print","features":[{"name":"prefers-reduced-motion","value":"reduce"}]})
+        assert js("return getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()")== "white"
+        driver.execute_cdp_cmd("Emulation.setEmulatedMedia",{"media":"screen","features":[{"name":"prefers-reduced-motion","value":"reduce"}]})
+    report["demo_theme_and_fields"] = "PASS"
 
     load("/", 390, 844)
     menu = driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle")
@@ -497,12 +602,14 @@ try:
     load("/contact/?topic=support&issue=update&message=SECRET#request",390,844)
     assert "Точный текст ошибки" in js("return document.querySelector('#request-message').value")
     assert "SECRET" not in js("return document.querySelector('#request-message').value")
+    assert js("return document.querySelector('#request-preview').getAttribute('aria-expanded')==='false'")
     click_visible("request-preview")
-    assert js("return !document.querySelector('#request-fallback').hidden")
+    assert js("return !document.querySelector('#request-fallback').hidden && document.querySelector('#request-preview').getAttribute('aria-expanded')==='true'")
     assert "Точный текст ошибки" in js("return document.querySelector('#request-text').value")
     js("const m=document.querySelector('#request-message');m.value='Проверка';m.dispatchEvent(new Event('input'))")
     assert js("return document.querySelector('#request-fallback').hidden")
     assert js("return document.querySelector('#request-text').value")==""
+    assert js("return document.querySelector('#request-preview').getAttribute('aria-expanded')==='false'")
     report["diagnostic_template_and_preview"]="PASS"
     # Optional device information is included only for product/support drafts.
     load("/contact/?topic=support#request", 390, 844)
