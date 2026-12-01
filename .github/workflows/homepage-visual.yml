@@ -10,6 +10,7 @@ on:
       - 'tests/test_catalog.py'
       - 'site/home-company.css'
       - 'site/company-nav.js'
+      - 'site/company-shell.js'
       - 'site/inner-pages.css'
       - 'site/app.js'
       - 'site/projects/raschet/index.html'
@@ -48,6 +49,7 @@ jobs:
           persist-credentials: false
       - name: Check homepage sources
         run: |
+          node --check site/company-shell.js
           node --check site/company-nav.js
           python3 tools/verify-site.py
           python3 tools/build-navigation.py --check
@@ -92,13 +94,20 @@ jobs:
           html = html.replace('href="/favicon.svg"', 'href="data:image/svg+xml;base64,'+favicon+'"')
           html, css_count = re.subn(r'<link rel="stylesheet" href="/home-company\.css(?:\?[^"]*)?">', lambda _: '<style>\n'+css+'\n</style>', html)
           js = (root/'company-nav.js').read_text(encoding='utf-8')
-          html, js_count = re.subn(r'<script src="/company-nav\.js(?:\?[^"]*)?"></script>', '', html)
+          shell = (root/'company-shell.js').read_text(encoding='utf-8')
+          html, shell_count = re.subn(r'<script src="/company-shell\.js(?:\?[^"]*)?"></script>', lambda _: '<script>\n'+shell+'\n</script>', html)
+          html, js_count = re.subn(r'<script defer src="/company-nav\.js(?:\?[^"]*)?"></script>', '', html)
+          # Fonts already embedded into brand.css: no external preload requests in preview.
+          html, font_count = re.subn(r'<link rel="preload" href="/fonts/golos-(?:cyrillic|latin)\.woff2" as="font" type="font/woff2" crossorigin>', '', html)
           html = html.replace('</body>','<script>\n'+js+'\n</script>\n</body>')
           for route, anchor in {'/':'#start','/about/':'#about','/approach/':'#method','/projects/':'#projects','/contact/':'#contact'}.items():
               html = html.replace('href="'+route+'"','href="'+anchor+'"')
           for route in ('/projects/raschet/','/legal/','/privacy/','/releases/','/docs/','/support/','/status/','/explore/'):
               html = html.replace('href="'+route+'"','href="https://ventrylab.top'+route+'"')
-          assert css_count == js_count == 1
+          assert css_count == js_count == shell_count == 1
+          assert font_count == 2
+          assert not re.search(r'<script\b[^>]*\bsrc=', html)
+          assert not re.search(r'<link\b[^>]*href="/fonts/', html)
           assert 'src="/images/raschet/android-book.webp"' not in html
           html = html.replace('href="/projects/raschet/#gallery-title"','href="https://ventrylab.top/projects/raschet/#gallery-title"')
           html = html.replace('href="/raschet/?demo=1"','href="https://ventrylab.top/raschet/?demo=1"')
