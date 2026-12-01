@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('frontend/company/request-model.js','utf8');
+const source = fs.readFileSync('frontend/company/request-route.js','utf8') + '\n' + fs.readFileSync('frontend/company/request-model.js','utf8');
 const build = vm.runInNewContext(source + '\nbuildRequestDraft;', {URLSearchParams});
 const base = {topic:'raschet',purpose:'first',device:'Galaxy\nA57',android:'15',version:'1',message:'Привет\nВопрос'};
 test('draft contract preserves recipient, context, line endings and purpose', () => {
@@ -70,4 +70,22 @@ test('request assistance uses fixed reviewed paths and templates',()=>{
   assert.equal(assistance('partner','first').href,'/about/');
   assert.equal(assistance('https://evil.invalid','<script>').href,'/docs/#get-app');
   assert.equal(assistance('raschet','first&message=SECRET').href,'/docs/#get-app');
+});
+
+test('small early shell preserves route geometry and restores navigation on runtime load failure',()=>{
+  const shell=fs.readFileSync('site/company-shell.js','utf8');
+  const runtime=fs.readFileSync('site/company-nav.js','utf8');
+  assert.ok(Buffer.byteLength(shell)<3000);
+  assert.ok(Buffer.byteLength(shell)<Buffer.byteLength(runtime)/4);
+  const classes=new Set(), dataset={}, handlers={};
+  class Script { constructor(src){this.src=src;} }
+  const doc={documentElement:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)},dataset}};
+  vm.runInNewContext(shell,{document:doc,location:{pathname:'/contact/',search:'?topic=partner',href:'https://example.test/contact/?topic=partner'},URLSearchParams,URL,HTMLScriptElement:Script,window:{addEventListener:(type,fn,capture)=>{assert.equal(capture,true);handlers[type]=fn;}}});
+  assert.ok(classes.has('ventry-js'));
+  assert.equal(dataset.requestTopic,'partner');
+  handlers.error({target:new Script('https://example.test/app.js')});
+  assert.ok(classes.has('ventry-js'));
+  handlers.error({target:new Script('https://example.test/company-nav.js?v=ventry-audit-4')});
+  assert.ok(!classes.has('ventry-js'));
+  assert.equal(dataset.requestTopic,undefined);
 });

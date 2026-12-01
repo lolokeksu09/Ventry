@@ -1104,6 +1104,20 @@ try:
         driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": False})
     report["demo_deferred_views_and_legacy_module"] = "PASS"
 
+    # A missing deferred runtime must preserve plain links on mobile.
+    driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":390,"height":844,"deviceScaleFactor":1,"mobile":True})
+    driver.execute_cdp_cmd("Network.enable", {})
+    driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": True})
+    driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": ["*company-nav.js*"]})
+    try:
+        driver.get(BASE+"/")
+        wait.until(lambda _: js("return !document.documentElement.classList.contains('ventry-js')"))
+        assert driver.find_element(By.CSS_SELECTOR, '#main-nav a[href="/projects/"]').is_displayed()
+    finally:
+        driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": []})
+        driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": False})
+    report["company_runtime_network_fallback"] = "PASS"
+
     # Cold-cache browser laboratory samples; not production Core Web Vitals.
     observer = driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": """
       window.__ventryLab = {lcp_ms:null, layout_shift_sum:0};
@@ -1139,6 +1153,11 @@ try:
                 assert sample["requests"] <= 24, sample
                 if route=="/raschet/":
                     assert js("return !performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/raschet/backups.js')"),sample
+                    assert js("""return document.querySelector('link[href^="/brand.css"]').getAttribute('href')==='/brand.css?v=ventry-audit-4'"""),sample
+                else:
+                    assert js("""return (()=>{const early=document.querySelector('script[src^="/company-shell.js"]'),runtime=document.querySelector('script[src^="/company-nav.js"]'),css=document.querySelector('link[rel=stylesheet]');return early&&!early.defer&&!early.async&&runtime&&runtime.defer&&Boolean(early.compareDocumentPosition(css)&Node.DOCUMENT_POSITION_FOLLOWING)&&document.documentElement.classList.contains('ventry-js')&&performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname==='/company-shell.js').length===1})()"""),sample
+                    if route=="/":
+                        assert js("""return ['/fonts/golos-cyrillic.woff2','/fonts/golos-latin.woff2'].every(path=>document.querySelector('link[rel=preload][as=font][href="'+path+'"]')&&performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname===path).length===1)"""),sample
                 samples.append(sample)
     finally:
         driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": False})

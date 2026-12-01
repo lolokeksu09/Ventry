@@ -36,6 +36,15 @@ class PerformanceBudgetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.performance_budget([sample(), sample(), sample(route="/docs/")])
 
+    def test_comparison_uses_three_medians_and_signed_delta(self):
+        before = [sample(lcp=2400), sample(lcp=2500), sample(lcp=9000)]
+        after = [sample(lcp=1900), sample(lcp=2000), sample(lcp=2100)]
+        result = audit.compare_performance(before, after)
+        self.assertEqual(result["metrics"]["largest-contentful-paint"],
+                         {"baseline":2500, "candidate":2000, "delta":-500})
+        with self.assertRaises(ValueError):
+            audit.compare_performance(before, [sample(route="/docs/")] * 3)
+
 
 if __name__ == "__main__":
     unittest.main()

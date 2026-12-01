@@ -191,7 +191,13 @@ for path in pages:
     assert content.count('class="ventry-header"') == 1, f'{path}: duplicate/missing header'
     assert content.count('class="ventry-skip"') == 1, f'{path}: duplicate/missing skip link'
     assert content.count('class="site-footer ventry-footer"') == 1, f'{path}: duplicate/missing footer'
-    assert '<script src="/company-nav.js?v=ventry-audit-4"></script>' in content.split('</head>')[0], f'{path}: missing early shell initialization'
+    head = content.split('</head>', 1)[0]
+    shell = '<script src="/company-shell.js?v=ventry-15"></script>'
+    runtime = '<script defer src="/company-nav.js?v=ventry-audit-4"></script>'
+    assert head.count(shell) == 1, f'{path}: missing/duplicate synchronous shell initialization'
+    assert head.count(runtime) == 1, f'{path}: missing/duplicate deferred corporate runtime'
+    assert head.index(shell) < head.index('<link rel="stylesheet"') < head.index(runtime), f'{path}: invalid critical resource order'
+    assert content.count('/company-shell.js?') == 1 and content.count('/company-nav.js?') == 1, f'{path}: duplicate corporate scripts'
     assert not any(token in content for token in ('class="mobile-top"', 'class="rail"', 'class="site-header"', 'class="skip-link"')), f'{path}: legacy shell'
 
 # Product help routes are stable, real links (including without JavaScript).
