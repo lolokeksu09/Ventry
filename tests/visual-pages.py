@@ -229,8 +229,16 @@ try:
         expected_navigation = ["/projects/", "/releases/", "/docs/", "/support/", "/about/"]
         assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == expected_navigation
         assert js("return document.querySelector('#main-nav [aria-current=location]').pathname") == "/projects/"
-        assert js("return [...document.querySelectorAll('.product-section-nav a')].map(a=>a.hash)") == ["#android-features-title", "#gallery-title", "#possibilities-title", "#subscription-title", "#next-title", "#faq-title"]
+        assert js("return [...document.querySelectorAll('.product-section-nav a')].map(a=>a.hash)") == ["#possibilities-title", "#android-features-title", "#gallery-title", "#next-title", "#subscription-title", "#faq-title"]
         assert js("return document.querySelectorAll('.demo-boundary-grid article').length") == 2
+        assert js("""return [...document.querySelectorAll('.product-section-nav a')].map(a=>document.querySelector(a.hash).getBoundingClientRect().top).every((y,i,ys)=>i===0||y>ys[i-1])"""), "Product navigation must follow content order"
+        assert js("""const rows=[...document.querySelectorAll('.ledger-example [data-example-amount]')];return rows.length===3&&Number(rows[0].dataset.exampleAmount)-Number(rows[1].dataset.exampleAmount)===Number(rows[2].dataset.exampleAmount)&&rows[2].textContent==='1 000 ₽'"""), "Illustrative ledger arithmetic"
+        assert js("return document.querySelector('.ledger-example').innerText.includes('Вымышленные данные')")
+        assert js("return document.querySelector('.ledger-example').innerText.includes('не данные из приложения')")
+        assert js("""return [...document.querySelectorAll('.scenario-grid a')].every(a=>{const u=new URL(a.href),r=a.getBoundingClientRect();return u.pathname==='/raschet/'&&u.searchParams.get('demo')==='1'&&r.height>=44&&r.left>=0&&r.right<=innerWidth})""")
+        assert js("""const table=document.querySelector('.product-comparison');return table.tHead.rows[0].cells.length===3&&table.tBodies[0].rows.length===5&&[...table.tBodies[0].rows].every(row=>row.cells.length===3&&row.cells[0].scope==='row')""")
+        assert js("""const table=document.querySelector('.product-comparison');return [...table.querySelectorAll('th,td')].every(cell=>{const r=cell.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&cell.scrollWidth<=cell.clientWidth+1})"""), "Comparison must fit every viewport"
+        assert js("return document.querySelector('.product-release-route a').pathname") == "/releases/"
         gallery_link = driver.find_element(By.CSS_SELECTOR, '.product-section-nav a[href="#gallery-title"]')
         driver.execute_script("arguments[0].scrollIntoView({block:'start',behavior:'instant'})", gallery_link)
         assert driver.execute_script("""const a=arguments[0],r=a.getBoundingClientRect(),h=document.querySelector('.ventry-header').getBoundingClientRect();return r.top>=h.bottom && a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))""", gallery_link)
@@ -247,6 +255,12 @@ try:
             capture(f"ui-{label}-raschet.png")
             js("document.querySelector('.android-gallery').scrollIntoView({block: 'start', behavior: 'instant'})")
             capture(f"ui-{label}-android-gallery.png")
+            js("document.querySelector('#possibilities-title').scrollIntoView({block:'start',behavior:'instant'})")
+            capture(f"ui-{label}-product-story.png")
+            js("document.querySelector('.scenario-heading').scrollIntoView({block:'start',behavior:'instant'})")
+            capture(f"ui-{label}-product-scenarios.png")
+            js("document.querySelector('.product-comparison').scrollIntoView({block:'start',behavior:'instant'})")
+            capture(f"ui-{label}-product-comparison.png")
             js("window.scrollTo({top:0,behavior:'instant'})")
 
         for route, headings in (
@@ -617,6 +631,9 @@ try:
     assert driver.find_element(By.CSS_SELECTOR, '#main-nav a[href="/about/"]').is_displayed()
     assert driver.find_element(By.CSS_SELECTOR, 'header .header-search[href="/explore/"]').is_displayed()
     assert driver.find_element(By.CSS_SELECTOR, '.product-section-nav a[href="#gallery-title"]').is_displayed()
+    assert driver.find_element(By.CSS_SELECTOR, '.ledger-example').is_displayed()
+    assert driver.find_element(By.CSS_SELECTOR, '.product-comparison').is_displayed()
+    assert len(driver.find_elements(By.CSS_SELECTOR, '.scenario-grid a[href*="demo=1"]')) == 6
     driver.execute_cdp_cmd("Emulation.setScriptExecutionDisabled", {"value": False})
 
     driver.get((OUTPUT / "Ventry-ui-audit.html").resolve().as_uri())
