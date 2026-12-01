@@ -11,9 +11,13 @@ const mode='demo';
 let book=blank(),filter='all',entryClient='',entryType='debt',detailId='',reverseEntryId='';
 let writing=false;
 let statsReturn='book';
-const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:n%100?2:0}).format(n/100);
+const wholeRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0});
+const fractionalRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2});
+const rub=n=>(n%100?fractionalRubles:wholeRubles).format(n/100);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const dateText=s=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).format(new Date(s.length===10?s+'T12:00:00':s));
+const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+const monthDate=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'});
+const dateText=s=>shortDate.format(new Date(s.length===10?s+'T12:00:00':s));
 const id=()=>crypto.randomUUID();
 function toast(message){const error=$('dialog[open] .dialog-error');if(error){error.textContent=message;error.hidden=false;}$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),5500);}
 function load() {
@@ -44,6 +48,7 @@ function switchView(view){
   if(changed)window.scrollTo(0,0);
   if(changed&&view==='settings')refreshLegacyBackups();
   if(changed&&view==='collections')renderCollections();
+  if(changed&&view==='statistics')renderStats();
 }
 $('#stats-back').onclick=()=>{switchView(statsReturn);statsReturn='book'};
 $('#book-collections').onclick=()=>{switchView('collections');$('#collection-search').focus()};
@@ -238,7 +243,8 @@ function trainingPayment() {
 }
 function renderTraining() {
   trainingPanel.hidden = !training;
-  trainingStart.hidden = Boolean(training);
+  trainingStart.disabled = Boolean(training);
+  trainingStart.setAttribute('aria-hidden',String(Boolean(training)));
   $('#training-history-next').hidden = training?.step !== 3;
   if (!training) return;
   const feedback = $('#training-feedback');
@@ -363,9 +369,10 @@ function render(){
   renderClients(items);
   refreshClientSelect($('#history-client'),'Все клиенты');refreshClientSelect($('#book-client'),'Все клиенты');
   renderHistory();
+  statistics.refreshClients();
   renderStats();
   renderDates();
-  renderCollections();
+  if(!$('#view-collections').hidden)renderCollections();
   $('#book-note').textContent='Это интерактивный пример Android-приложения. Изменения живут только до перезагрузки страницы; реальные данные не вводятся.';
 }
 function renderClients(items=null){
@@ -420,7 +427,7 @@ function renderDates(){
   for(const [id,active] of [['dates-debt',dateKind==='debt'],['dates-payment',dateKind==='payment'],['dates-list',dateMode==='list'],['dates-calendar',dateMode==='calendar']])$('#'+id).setAttribute('aria-pressed',String(active));
   $('#calendar-panel').hidden=dateMode!=='calendar';$('#week-grid').hidden=dateMode==='calendar';$('#dates-list').hidden=dateMode==='list';$('#dates-calendar').hidden=dateMode==='calendar';$('#dates-heading').textContent=dateKind==='payment'?'Полученные оплаты':'Записи по датам';
   const counts=new Map(groups.map(g=>[g.day,g.entries.length]));
-  $('#calendar-month').textContent=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(new Date(dateMonth+'-01T12:00:00'));
+  $('#calendar-month').textContent=monthDate.format(new Date(dateMonth+'-01T12:00:00'));
   const monday=new Date(dateSelected+'T12:00:00Z');monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
   const week=Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)});
   $('#calendar-next').disabled=dateMode==='calendar'?dateMonth>=today().slice(0,7):week.at(-1)>=today();
@@ -687,7 +694,7 @@ function enterScenario(){
     return;
   }
   activeScenario=key;
-  if(key==='deadlines'){$('#collection-mode').value='overdue';$('#collection-search').value='';renderCollections();}
+  if(key==='deadlines'){$('#collection-mode').value='overdue';$('#collection-search').value='';}
   if(key==='calendar'){dateMode='calendar';renderDates();}
   url.hash=config.view;
   history.replaceState(history.state,'',url);

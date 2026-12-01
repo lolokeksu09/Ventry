@@ -17,6 +17,8 @@ PAGE_REQUESTS = 24
 LIMITS = {"styles.css": 10*1024, "home-company.css": 24*1024, "inner-pages.css": 32*1024}
 CSS_URL = re.compile(r"url\(\s*['\"]?([^'\"\s)]+)", re.I)
 JS_IMPORT = re.compile(r"""^\s*import\s+(?:[^;\n]+?\s+from\s+)?['"]([^'"]+)['"]""", re.M)
+JS_DYNAMIC_IMPORT = re.compile(r"""\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)""")
+JS_DYNAMIC_CALL = re.compile(r"\bimport\s*\(")
 
 class Assets(HTMLParser):
     def __init__(self):
@@ -60,7 +62,10 @@ def closure(page):
         elif path.suffix == ".css":
             refs = CSS_URL.findall(path.read_text(encoding="utf-8"))
         elif path.suffix == ".js":
-            refs = JS_IMPORT.findall(path.read_text(encoding="utf-8"))
+            source = path.read_text(encoding="utf-8")
+            dynamic = JS_DYNAMIC_IMPORT.findall(source)
+            assert len(dynamic) == len(JS_DYNAMIC_CALL.findall(source)), f"{path}: nonliteral dynamic import"
+            refs = JS_IMPORT.findall(source) + dynamic
         for ref in refs:
             target = resolve(path, ref)
             if target:

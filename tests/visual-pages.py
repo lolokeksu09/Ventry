@@ -908,7 +908,7 @@ try:
     assert js("return localStorage.getItem('dolgbook-v1-own')") == "training-isolation-test"
     # Duplicate/contradictory entry hints cannot activate training.
     driver.get(BASE + "/raschet/?demo=1&scenario=training&scenario=payment")
-    wait.until(lambda _: js("return !document.querySelector('#training-start').hidden"))
+    wait.until(lambda _: js("return !document.querySelector('#training-start').disabled"))
     assert js("return document.querySelector('#training-panel').hidden && !document.querySelector('dialog[open]')")
     assert js("return document.querySelector('#total').textContent") == before
     report["demo_training"] = "PASS"
@@ -1069,6 +1069,36 @@ try:
     report["demo_only_and_legacy_preservation"] = "PASS"
     report["navigation"] = "PASS"
 
+    # Cold start defers hidden statistics/collections and the read-only legacy backup module.
+    driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": True})
+    try:
+        driver.get(BASE+"/raschet/?demo=1")
+        wait.until(lambda _: js("return document.querySelector('#client-count').textContent==='4'"))
+        assert js("return document.querySelector('#stats-content').childElementCount===0")
+        assert js("return document.querySelector('#collection-list').childElementCount===0")
+        assert js("return document.querySelector('#stats-client').options.length===5")
+        assert js("return !document.querySelector('#training-start').disabled && document.querySelector('#training-start').getAttribute('aria-hidden')==='false'")
+        assert js("return !performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/raschet/backups.js')")
+        click_visible("book-statistics-entry")
+        wait.until(lambda _: js("return document.querySelector('#stats-content').childElementCount>0"))
+        before_stats=js("return document.querySelector('#stats-content').textContent")
+        click_visible("stats-back")
+        click_visible("demo-payment")
+        click_visible("entry-submit")
+        wait.until(lambda _: js("return !document.querySelector('#demo-result').hidden"))
+        assert js("return document.querySelector('#stats-content').textContent")==before_stats
+        click_visible("book-statistics-entry")
+        assert js("return document.querySelector('#stats-content').textContent")!=before_stats
+        click_visible("stats-back")
+        click_visible("book-collections")
+        assert js("return document.querySelector('#collection-list').childElementCount>0")
+        js("document.querySelector('[data-view=settings]').click()")
+        wait.until(lambda _: js("return performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/raschet/backups.js')"))
+        assert js("return location.hash")== "#settings"
+    finally:
+        driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": False})
+    report["demo_deferred_views_and_legacy_module"] = "PASS"
+
     # Cold-cache browser laboratory samples; not production Core Web Vitals.
     observer = driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": """
       window.__ventryLab = {lcp_ms:null, layout_shift_sum:0};
@@ -1102,6 +1132,8 @@ try:
                 assert not sample["third_party"], sample
                 assert 0 < sample["decoded_bytes"] <= 300*1024, sample
                 assert sample["requests"] <= 24, sample
+                if route=="/raschet/":
+                    assert js("return !performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/raschet/backups.js')"),sample
                 samples.append(sample)
     finally:
         driver.execute_cdp_cmd("Network.setCacheDisabled", {"cacheDisabled": False})

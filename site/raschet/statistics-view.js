@@ -9,11 +9,16 @@ $('#stats-from').max=today();$('#stats-to').max=today();
 let statsSection='summary',chartSelection=0,chartKey='',statsRange=null;
 $$('[data-stats-section]').forEach(b=>b.onclick=()=>{statsSection=b.dataset.statsSection;renderStats()});
 $('#stats-history').onclick=()=>{if(statsRange)openHistoryScope($('#stats-client').value,statsRange)};
-function renderStats(){
-  const book=getBook();
-  const select=$('#stats-client'), selected=select.value;
-  select.innerHTML='<option value="">Весь магазин</option>'+book.clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+function refreshClients(){
+  const book=getBook(),select=$('#stats-client'),selected=select.value;
+  const options='<option value="">Весь магазин</option>'+book.clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  if (select.innerHTML!==options) select.innerHTML=options;
   select.value=book.clients.some(c=>c.id===selected)?selected:'';
+}
+function renderStats(){
+  if ($('#view-statistics').hidden) return;
+  const book=getBook();
+  const select=$('#stats-client');
   const scope=select.value,preset=$('#stats-period').value;
   $('#stats-custom').hidden=preset!=='custom';$('#stats-ranking-controls').hidden=!!scope||statsSection!=='details';
   $('#stats-actions').hidden=statsSection!=='reports';statsRange=null;$('#stats-history').disabled=true;
@@ -91,5 +96,5 @@ $('#stats-print').onclick=()=>{document.body.classList.add('print-stats');try{wi
     $('#stats-client').value='';$('#stats-rank').value='balance';
     $('#stats-from').value=today();$('#stats-to').value=today();
   }
-  return {render:renderStats, selectSection, reset};
+  return {render:renderStats, refreshClients, selectSection, reset};
 }
