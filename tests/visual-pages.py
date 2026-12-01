@@ -687,9 +687,9 @@ try:
     js("document.querySelector('[data-view=clients]').click()")
     wait.until(lambda _: driver.find_element(By.ID, "add-client").is_displayed())
     # Search must not rebuild other screens, and the empty state has a reset.
-    js("document.querySelector('#stats-content').dataset.testKeep='yes';const q=document.querySelector('#search');q.value='несуществующий';q.dispatchEvent(new Event('input'))")
+    js("window.__demoStatsNode=document.querySelector('#stats-content').firstElementChild;const q=document.querySelector('#search');q.value='несуществующий';q.dispatchEvent(new Event('input'))")
     assert js("return document.querySelector('#client-filter-count').textContent")=="Найдено: 0 из 4"
-    assert js("return document.querySelector('#stats-content').dataset.testKeep")== "yes"
+    assert js("return document.querySelector('#stats-content').firstElementChild===window.__demoStatsNode") is True
     assert js("return !document.querySelector('#client-filter-reset').hidden")
     click_visible("client-filter-reset")
     assert js("return document.querySelector('#client-filter-count').textContent")=="Найдено: 4 из 4"
@@ -698,6 +698,11 @@ try:
     driver.find_element(By.CSS_SELECTOR,"#entry-dialog [data-close]").click()
     wait.until(lambda _: js("return document.querySelector('#detail-dialog').open"))
     assert js("return document.activeElement.id")=="detail-debt"
+    click_visible("detail-reverse")
+    assert js("return document.querySelector('#reverse-dialog').open")
+    driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+    wait.until(lambda _: js("return document.querySelector('#detail-dialog').open"))
+    assert js("return document.activeElement.id")=="detail-reverse"
     driver.find_element(By.CSS_SELECTOR,"#detail-dialog [data-close]").click()
     report["demo_interaction_contract"]="PASS"
     click_visible("add-client")

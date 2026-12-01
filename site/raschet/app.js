@@ -263,6 +263,8 @@ function render(){
   $('#add-client').disabled=!capacity.clients;
   $('#demo-capacity').textContent='Можно добавить: '+capacity.clients+' клиентов · '+capacity.entries+' операций. После сброса лимиты восстановятся.';
   $('#demo-capacity').hidden=capacity.clients>5&&capacity.entries>10;
+  $('#book-capacity').hidden=capacity.entries>10;
+  $('#book-capacity').textContent=capacity.entries?'Осталось тестовых операций: '+capacity.entries+'.':'Лимит операций достигнут. Начните демо заново.';
   renderClients(items);
   refreshClientSelect($('#history-client'),'Все клиенты');refreshClientSelect($('#book-client'),'Все клиенты');
   renderHistory();
@@ -272,6 +274,7 @@ function render(){
   $('#book-note').textContent='Это интерактивный пример Android-приложения. Изменения живут только до перезагрузки страницы; реальные данные не вводятся.';
 }
 function renderClients(items=null){
+  const capacity=demoCapacity(book);
   if(!items){const summary=debtOverview(book);items=book.clients.map(client=>({...client,...summary.get(client.id)}));}
   $$('[data-filter]').forEach(button => {
     const selected = filter === button.dataset.filter;
@@ -291,7 +294,7 @@ function renderClients(items=null){
       || b.balance - a.balance || a.name.localeCompare(b.name, 'ru'));
   $('#client-filter-count').textContent='Найдено: '+shown.length+' из '+book.clients.length;
   $('#client-filter-reset').hidden=filter==='all'&&!q;
-  $('#clients').innerHTML=shown.length?shown.map(c=>`<div class="client-row"><button class="client-person" data-detail="${esc(c.id)}"><span class="avatar">${esc(c.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))}</span><span><strong>${esc(c.name)}</strong><small>${esc(c.phone||'Открыть историю клиента')}</small></span></button><div class="balance">${rub(c.balance)}<small>${c.balance?'остаток долга':'всё оплачено'}</small>${deadlineNote(c)}</div><div class="status ${c.overdue?'late':''}">${c.overdue?'◷ Срок прошёл':c.balance?'Ведём учёт':'✓ Расчёт закрыт'}</div><div class="row-actions"><button class="debt" data-entry="debt" data-client="${esc(c.id)}">＋ В долг</button><button class="pay" data-entry="payment" data-client="${esc(c.id)}" ${c.balance?'':'disabled'}>Принять оплату</button></div></div>`).join(''):`<div class="empty"><div class="empty-symbol">д.</div><h3>${book.clients.length?'Ничего не найдено':'Начните с первого клиента'}</h3><p>${book.clients.length?'Попробуйте другое имя или измените фильтр.':'Добавьте имя, запишите сумму — остаток посчитается автоматически.'}</p>${book.clients.length?'':'<button class="secondary" id="empty-add">＋ Добавить клиента</button>'}</div>`;
+  $('#clients').innerHTML=shown.length?shown.map(c=>`<div class="client-row"><button class="client-person" data-detail="${esc(c.id)}"><span class="avatar">${esc(c.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))}</span><span><strong>${esc(c.name)}</strong><small>${esc(c.phone||'Открыть историю клиента')}</small></span></button><div class="balance">${rub(c.balance)}<small>${c.balance?'остаток долга':'всё оплачено'}</small>${deadlineNote(c)}</div><div class="status ${c.overdue?'late':''}">${c.overdue?'◷ Срок прошёл':c.balance?'Ведём учёт':'✓ Расчёт закрыт'}</div><div class="row-actions"><button class="debt" data-entry="debt" data-client="${esc(c.id)}" ${capacity.entries?'':'disabled'}>＋ В долг</button><button class="pay" data-entry="payment" data-client="${esc(c.id)}" ${c.balance&&capacity.entries?'':'disabled'}>Принять оплату</button></div></div>`).join(''):`<div class="empty"><div class="empty-symbol">д.</div><h3>${book.clients.length?'Ничего не найдено':'Начните с первого клиента'}</h3><p>${book.clients.length?'Попробуйте другое имя или измените фильтр.':'Добавьте имя, запишите сумму — остаток посчитается автоматически.'}</p>${book.clients.length?'':'<button class="secondary" id="empty-add">＋ Добавить клиента</button>'}</div>`;
   $('#empty-add')?.addEventListener('click',openClient);$$('[data-entry]').forEach(b=>b.onclick=()=>openEntry(b.dataset.client,b.dataset.entry));$$('[data-detail]').forEach(b=>b.onclick=()=>openDetail(b.dataset.detail));
 
 }
@@ -301,9 +304,9 @@ function renderCollections(){
   const overview=debtOverview(book),items=book.clients.map(c=>({...c,...overview.get(c.id)}));
   $('#collection-overdue').textContent=rub(items.reduce((n,c)=>n+c.overdue,0));
   $('#collection-soon').textContent=rub(items.reduce((n,c)=>n+c.soon,0));
-  const shown=collectionRows(items,$('#collection-search').value,$('#collection-mode').value);
+  const shown=collectionRows(items,$('#collection-search').value,$('#collection-mode').value),capacity=demoCapacity(book);
   $('#collection-count').textContent='Должников: '+shown.length;
-  $('#collection-list').innerHTML=shown.length?shown.map(c=>'<article class="card collection-row"><div><button type="button" class="collection-name" data-collection-client="'+esc(c.id)+'">'+esc(c.name)+'</button><p class="muted">'+(c.overdue?'Просрочено '+rub(c.overdue):c.soon?'За 7 дней '+rub(c.soon):'Без срочного срока')+'</p></div><strong>'+rub(c.balance)+'</strong><button type="button" class="primary collection-pay" data-collection-pay="'+esc(c.id)+'">Принять оплату</button></article>').join(''):'<p class="empty">Нет должников по выбранным условиям.</p>';
+  $('#collection-list').innerHTML=shown.length?shown.map(c=>'<article class="card collection-row"><div><button type="button" class="collection-name" data-collection-client="'+esc(c.id)+'">'+esc(c.name)+'</button><p class="muted">'+(c.overdue?'Просрочено '+rub(c.overdue):c.soon?'За 7 дней '+rub(c.soon):'Без срочного срока')+'</p></div><strong>'+rub(c.balance)+'</strong><button type="button" class="primary collection-pay" data-collection-pay="'+esc(c.id)+'" '+(capacity.entries?'':'disabled')+'>Принять оплату</button></article>').join(''):'<p class="empty">Нет должников по выбранным условиям.</p>';
   $$('[data-collection-client]').forEach(b=>b.onclick=()=>openDetail(b.dataset.collectionClient));
   $$('[data-collection-pay]').forEach(b=>b.onclick=()=>openEntry(b.dataset.collectionPay,'payment'));
 }
@@ -486,9 +489,11 @@ function openDetail(clientId){
   detailId=clientId;const c=book.clients.find(c=>c.id===clientId),last=activeEntries(book).filter(e=>e.clientId===clientId).at(-1);
   if(!c)return toast('Клиент больше не найден.');
   $('#detail-name').textContent=c.name;
-  $('#detail-balance').textContent='Остаток: '+rub(balance(book,clientId));$('#detail-payment').disabled=balance(book,clientId)<=0;
+  const capacity=demoCapacity(book),current=balance(book,clientId);
+  $('#detail-balance').textContent='Остаток: '+rub(current);$('#detail-payment').disabled=current<=0||!capacity.entries;
+  $('#detail-debt').disabled=!capacity.entries;
   $('#detail-content').innerHTML=`<h3>История клиента</h3><p>${esc(prefs.shop)} · ${esc(c.phone)} · Выписка на ${dateText(today())} · ДЕМО</p><p class="muted">Долги и оплаты из книги магазина. Не является кассовым чеком.</p>${historyRows(book.entries.filter(e=>e.clientId===clientId))}`;
-  $('#detail-reverse').disabled=!last||!demoCapacity(book).entries;$('#detail-dialog').showModal();
+  $('#detail-reverse').disabled=!last||!capacity.entries;$('#detail-dialog').showModal();
 }
 $('#detail-debt').onclick=()=>{if(writing)return;$('#detail-dialog').close();openEntry(detailId,'debt',{returnToDetail:true})};
 $('#detail-payment').onclick=()=>{if(writing)return;$('#detail-dialog').close();openEntry(detailId,'payment',{returnToDetail:true})};
