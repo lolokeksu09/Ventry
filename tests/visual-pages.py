@@ -481,6 +481,7 @@ try:
         if width in (390,1440):
             selected=driver.find_element(By.CSS_SELECTOR,'#week-grid .week-day[aria-pressed="true"]')
             assert selected.is_enabled()
+            assert driver.execute_script("return getComputedStyle(arguments[0]).transitionDuration.split(',').every(t=>parseFloat(t)===0)",selected), (width,"reduced motion must not create transitions")
             # Use genuine Tab traversal, not a programmatic focus-visible heuristic.
             for _ in range(100):
                 if driver.execute_script("return document.activeElement===arguments[0]",selected):
@@ -493,7 +494,7 @@ try:
                 evidence=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e),matches=[];
                   function visit(rules){for(const rule of rules){if(rule.selectorText&&rule.style&&rule.style.cssText.includes('outline')&&e.matches(rule.selectorText))matches.push([rule.selectorText,rule.style.cssText]);else if(rule.cssRules&&(!rule.conditionText||matchMedia(rule.conditionText).matches))visit(rule.cssRules);}}
                   for(const sheet of document.styleSheets)visit(sheet.cssRules);
-                  return {html:e.outerHTML,rootClass:document.documentElement.className,vars:['--ventry-native-action-focus-width','--ventry-focus','--ventry-focus-offset'].map(k=>[k,c.getPropertyValue(k)]),matches};""",selected)
+                  return {html:e.outerHTML,rootClass:document.documentElement.className,transition:c.transitionDuration,vars:['--ventry-native-action-focus-width','--ventry-focus','--ventry-focus-offset'].map(k=>[k,c.getPropertyValue(k)]),matches};""",selected)
                 capture(f"design-{width}-demo-selected-date-failure.png")
                 raise AssertionError((width,"selected date keyboard focus",signature,evidence))
             capture(f"design-{width}-demo-selected-date-focus.png")

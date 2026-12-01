@@ -506,7 +506,8 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 .demo-skip{position:fixed;top:10px;left:12px;z-index:300;transform:translateY(calc(-100% - 24px));padding:12px 16px;min-height:44px;background:var(--ventry-primary);color:var(--ventry-on-primary);border-radius:6px;font-weight:600}
 .demo-skip:focus{transform:none}
 #demo-main:focus-visible,select:focus-visible,textarea:focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* A nonzero global duration would create transitions for previously static controls. */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:0s!important;transition-duration:0s!important}}
 
 /* Ventry 4 workspace: one compact hierarchy for book filters, collections and analytics. */
 .workspace-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
