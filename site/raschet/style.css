@@ -453,6 +453,7 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 .week-day strong{font-size:18px}
 .week-day[aria-pressed=true]{border-color:var(--green);background:var(--surface)}
 /* Selection uses border only; keyboard/programmatic focus has its own ring. */
+#week-grid button.calendar-day:not(:focus),#calendar-grid button.calendar-day:not(:focus){outline:none}
 #week-grid button.calendar-day:focus,#calendar-grid button.calendar-day:focus,.native-dates .date-tools button:focus{outline-style:solid;outline-width:var(--ventry-native-action-focus-width);outline-color:var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
 .week-day small{color:var(--muted);font-size:11px}
 .full-report{display:block;margin:16px auto;color:var(--green)}

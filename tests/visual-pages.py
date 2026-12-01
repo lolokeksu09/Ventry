@@ -499,8 +499,12 @@ try:
                 raise AssertionError((width,"selected date keyboard focus",signature,evidence))
             capture(f"design-{width}-demo-selected-date-focus.png")
             # Move focus away: selected-state border must not masquerade as keyboard focus.
-            ActionChains(driver).send_keys(Keys.TAB).perform()
-            assert driver.execute_script("return document.activeElement!==arguments[0]&&getComputedStyle(arguments[0]).outlineWidth==='0px'",selected)
+            # The selected date may be the last enabled day; reverse traversal has a preceding control.
+            ActionChains(driver).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
+            wait.until(lambda _: driver.execute_script("return document.activeElement!==arguments[0]",selected))
+            blur_signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
+              return {active:document.activeElement===e,focused:e.matches(':focus'),width:c.outlineWidth,style:c.outlineStyle,pressed:e.getAttribute('aria-pressed'),next:document.activeElement.outerHTML.slice(0,200)}""",selected)
+            assert not blur_signature["active"] and not blur_signature["focused"] and blur_signature["width"]=="0px" and blur_signature["pressed"]=="true", (width,"selected date blur",blur_signature)
             # Programmatic restoration after changing dates also remains visible.
             driver.execute_script("arguments[0].focus()",selected)
             assert driver.execute_script("const c=getComputedStyle(arguments[0]);return document.activeElement===arguments[0]&&c.outlineWidth==='3px'&&c.outlineStyle==='solid'",selected)
