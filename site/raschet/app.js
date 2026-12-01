@@ -1,71 +1,84 @@
-import {MAX_AMOUNT,today,moneyToCents,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries} from './ledger.js';
-import { filterHistory } from './history.js';
-import { MAX_BACKUP_BYTES, listBackups, storeBackup } from './backups.js';
-import { decryptBackup, encryptBackup, isEncryptedBackup, MAX_ENCRYPTED_BYTES } from './backup-encryption.js';
+import {MAX_AMOUNT,today,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries,previewOperation,monthlyPayments,demoCapacity,checkDemoCapacity} from './ledger.js';
+import { filterHistory, historyPage, HISTORY_PAGE_SIZE } from './history.js';
+import { download, historyCsv } from './demo-export.js';
+import { bindLegacyExport } from './legacy-export.js';
+import { bookDays, calendarDays, collectionRows } from './demo-analytics.js';
+import { bindStatistics } from './statistics-view.js';
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const blank=()=>({version:2,clients:[],entries:[]});
-let mode=new URLSearchParams(location.search).get('demo') === '1' ? 'demo' : 'own';
-let book=blank(),filter='all',entryClient='',entryType='debt',detailId='',pending=null,loadBlocked=false,editClientId='',reverseEntryId='';
-const key=()=>`dolgbook-v1-${mode}`;
+const mode='demo';
+let book=blank(),filter='all',entryClient='',entryType='debt',detailId='',reverseEntryId='';
+let writing=false;
+let statsReturn='book';
 const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:n%100?2:0}).format(n/100);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateText=s=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric'}).format(new Date(s.length===10?s+'T12:00:00':s));
 const id=()=>crypto.randomUUID();
 function toast(message){const error=$('dialog[open] .dialog-error');if(error){error.textContent=message;error.hidden=false;}$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),5500);}
 function load() {
-  loadBlocked = false;
-  let raw;
-  try {
-    raw = localStorage.getItem(key());
-    book = raw ? validateBook(JSON.parse(raw)) : (mode === 'demo' ? demoBook() : blank());
-  } catch {
-    book = blank();
-    loadBlocked = true;
-    toast('Не удалось прочитать записи. Восстановите книгу в разделе «Данные и копии».');
-  }
+  book = demoBook();
   render();
-  if (raw && !loadBlocked) recordBackup(key(), raw, book);
-  else refreshBackups();
 }
-function save(next) {
-  if (loadBlocked) throw Error('Восстановите книгу в разделе «Данные и копии».');
-  const clean = validateBook(next);
-  const raw = JSON.stringify(clean);
+async function save(next) {
+  if (writing) throw Error('Действие уже выполняется.');
+  checkDemoCapacity(next);
+  writing = true;
   try {
-    localStorage.setItem(key(), raw);
-  } catch {
-    throw Error('Браузер не сохранил запись. Проверьте свободное место и разрешение на хранение данных.');
-  }
-  book = clean;
-  render();
-  recordBackup(key(), raw, clean);
+    book = validateBook(next);
+    render();
+  } finally { writing = false; }
 }
-function switchView(view){if(!['book','history','settings'].includes(view))view='book';$$('.view').forEach(el=>el.hidden=el.id!==`view-${view}`);$$('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));location.hash=view;if(view==='settings')refreshBackups();}
+function switchView(view){
+  if(view==='dates')view='book';
+  if(!['book','clients','history','statistics','settings','collections'].includes(view))view='book';
+  const changed=$('#view-'+view).hidden;
+  if(changed&&view==='statistics'){
+    const previous=$('.view:not([hidden])')?.id.replace('view-','')||'book';
+    statsReturn=['book','clients','history','settings','collections'].includes(previous)?previous:'book';
+    $('#stats-back').textContent='← '+({book:'Книга',clients:'Клиенты',history:'История',settings:'Настройки',collections:'Возврат долгов'})[statsReturn];
+  }
+  $$('.view').forEach(el=>el.hidden=el.id!=='view-'+view);
+  $$('.sidebar nav [data-view]').forEach(el=>{const active=el.dataset.view===(['statistics','collections'].includes(view)?'book':view);el.classList.toggle('active',active);if(active)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
+  if(location.hash!=='#'+view)location.hash=view;
+  if(changed)window.scrollTo(0,0);
+  if(changed&&view==='settings')refreshLegacyBackups();
+  if(changed&&view==='collections')renderCollections();
+}
+$('#stats-back').onclick=()=>{switchView(statsReturn);statsReturn='book'};
+$('#book-collections').onclick=()=>{switchView('collections');$('#collection-search').focus()};
+$('#collections-back').onclick=()=>switchView('book');
+$$('.report-link').forEach(b=>b.onclick=()=>{statistics.selectSection('reports');switchView('statistics');$('#stats-history').focus()});
 $('#today').textContent=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric'}).format(new Date());
 $$('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
 window.addEventListener('hashchange',()=>switchView(location.hash.slice(1)));
-function switchBook(nextMode) {
-  mode = nextMode;
-  const url = new URL(location.href);
-  if (mode === 'demo') url.searchParams.set('demo', '1');
-  else url.searchParams.delete('demo');
-  history.replaceState(null, '', url);
+function resetDemo() {
+  if (writing) return;
   lastDemoPayment = null;
+  demoEntry = false;entryReturnToDetail=false;entryClient='';detailId='';reverseEntryId='';
+  quickKind='debt';$('#quick-client').value='';
+  dismissScenario();
   filter = 'all';
   $('#search').value = '';
   historyForm.reset();
+  $('#collection-search').value='';$('#collection-mode').value='all';
+  $('#book-client').value='';$('#book-from').value='';$('#book-to').value='';$('#book-filter-panel').open=false;
+  statsReturn='book';statistics.reset();
+  dateKind='debt';dateMode='list';dateSelected=today();dateMonth=dateSelected.slice(0,7);
+  currentHistoryPage = 0;
   load();
-  toast(mode === 'demo' ? 'Это вымышленные данные. Ваша книга хранится отдельно.' : 'Открыта ваша книга.');
+  switchView('book');
+  toast('Демонстрация начата заново.');
 }
-$('#switch-mode').onclick = () => switchBook(mode === 'own' ? 'demo' : 'own');
-$$('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render();});
-$('#search').oninput=render;
+$('#switch-mode').onclick = () => { $('#confirm-dialog').showModal(); };
+$$('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;renderClients();});
+$('#search').oninput=()=>renderClients();
+$('#client-filter-reset').onclick=()=>{filter='all';$('#search').value='';renderClients();$('#search').focus();};
 $$('[data-open-filter]').forEach(button => button.onclick = () => {
   filter = button.dataset.openFilter;
   $('#search').value = '';
-  render();
-  $('#client-panel').focus();
+  renderClients();
+  switchView('clients');$('#client-panel').focus();
 });
 
 function deadlineNote(client) {
@@ -89,39 +102,61 @@ function historyRows(entries){
 }
 const historyForm = $('#history-filters');
 const historyControls = historyForm.elements;
+for(const field of [historyControls.from,historyControls.to])field.max=today();
 const historyExport = $('#history-export');
+let currentHistoryPage = 0;
 
 function historySelection() {
-  const { query, kind, from, to } = historyControls;
-  const rangeError = Boolean(from.value && to.value && from.value > to.value);
+  const { query, kind, from, to, clientId } = historyControls;
+  const rangeError = Boolean((from.value && to.value && from.value > to.value)||from.value>today()||to.value>today());
   return {
     rangeError,
     entries: rangeError ? [] : filterHistory(book, {
-      query: query.value, kind: kind.value, from: from.value, to: to.value,
+      query: query.value, kind: kind.value, from: from.value, to: to.value, clientId: clientId.value,
     }),
   };
 }
 
+function refreshClientSelect(select,label){
+  const current=select.value;
+  select.innerHTML='<option value="">'+label+'</option>'+book.clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  select.value=book.clients.some(c=>c.id===current)?current:'';
+}
+function openHistoryScope(clientId='',range=null){
+  historyForm.reset();historyControls.clientId.value=clientId;
+  if(range){historyControls.from.value=range.from;historyControls.to.value=range.to;}
+  currentHistoryPage=0;renderHistory();switchView('history');$('#history-filters').focus();
+}
 function renderHistory() {
   const { rangeError, entries } = historySelection();
   $('#history-error').hidden = !rangeError;
+  historyControls.from.setAttribute('aria-invalid', String(rangeError));
   historyControls.to.setAttribute('aria-invalid', String(rangeError));
   $('#history-count').textContent = rangeError ? '' : `Найдено: ${entries.length} из ${book.entries.length}`;
-  historyExport.disabled = loadBlocked || !entries.length;
+  historyExport.disabled = !entries.length;
+  const slice = historyPage(entries, currentHistoryPage);
+  currentHistoryPage = slice.page;
+  $('#history-pagination').hidden = rangeError || slice.pages <= 1;
+  $('#history-page-status').textContent = `Страница ${slice.page + 1} из ${slice.pages}`;
+  $('#history-newer').disabled = slice.page === 0;
+  $('#history-older').disabled = slice.page + 1 >= slice.pages;
   $('#history').innerHTML = rangeError ? '' : entries.length || !book.entries.length
-    ? historyRows(entries)
+    ? historyRows(slice.entries)
     : '<div class="empty"><p>По этим фильтрам ничего не найдено.</p></div>';
 }
 
 historyForm.addEventListener('submit', event => event.preventDefault());
-historyForm.addEventListener('input', renderHistory);
+historyForm.addEventListener('input', () => { currentHistoryPage = 0; renderHistory(); });
+$('#history-newer').onclick = () => { currentHistoryPage--; renderHistory(); };
+$('#history-older').onclick = () => { currentHistoryPage++; renderHistory(); };
 $('#history-reset').addEventListener('click', () => {
   historyForm.reset();
+  currentHistoryPage = 0;
   renderHistory();
 });
 historyExport.addEventListener('click', () => {
   const { entries } = historySelection();
-  if (!loadBlocked && entries.length) exportHistoryCsv([...entries].reverse(), true);
+  if (entries.length) exportHistoryCsv([...entries].reverse(), true);
 });
 
 const demoGuide = $('#demo-guide');
@@ -132,9 +167,10 @@ let demoEntry = false;
 let lastDemoPayment = null;
 
 function renderDemoOperation() {
-  const payment = !loadBlocked && mode === 'demo' && lastDemoPayment
-    ? book.entries.find(entry => entry.id === lastDemoPayment.id)
+  const payment = lastDemoPayment
+    ? activeEntries(book).find(entry => entry.id === lastDemoPayment.id)
     : null;
+  if (!payment) lastDemoPayment = null;
   demoOperation.hidden = !payment;
   $('#demo-result').hidden = !payment;
   if (payment) {
@@ -143,7 +179,10 @@ function renderDemoOperation() {
 }
 
 demoOperation.onclick = () => {
+  if(!lastDemoPayment) return;
   historyForm.reset();
+  const index = book.entries.findIndex(entry => entry.id === lastDemoPayment?.id);
+  currentHistoryPage = index < 0 ? 0 : Math.floor((book.entries.length - 1 - index) / HISTORY_PAGE_SIZE);
   switchView('history');
   renderHistory();
   const row = $$('#history [data-operation-id]').find(item => item.dataset.operationId === lastDemoPayment?.id);
@@ -158,41 +197,56 @@ $('#demo-return').onclick = () => {
   switchView('book');
   demoOperation.focus();
 };
-$('#demo-open-own').onclick = () => {
-  switchView('book');
-  switchBook('own');
-  $('#book-title').focus();
-};
-
 function renderDemoGuide(clients) {
-  demoGuide.hidden = mode !== 'demo';
-  if (demoGuide.hidden) return;
+  demoGuide.hidden = false;
   demoCustomer = clients.find(client => client.id === 'demo-0' && client.balance > 1)
     ?? clients.find(client => client.balance > 1);
   const copy = $('#demo-guide-description');
-  if (loadBlocked) {
-    copy.textContent = 'Не удалось открыть пример. Начните его заново, чтобы продолжить.';
-  } else if (demoCustomer) {
+  if (demoCustomer) {
     copy.textContent = `У клиента ${demoCustomer.name} остаток ${rub(demoCustomer.balance)}. Отметьте частичную оплату и посмотрите, сколько останется.`;
   } else {
     copy.textContent = 'В этой книге больше нет долга, который можно погасить частично. Начните пример заново, чтобы повторить.';
   }
-  demoPayment.disabled = loadBlocked || !demoCustomer;
+  demoPayment.disabled = !demoCustomer||!demoCapacity(book).entries;
 }
 
 demoPayment.onclick = () => {
-  if (mode !== 'demo' || loadBlocked || !demoCustomer) return;
+  if (!demoCustomer) return;
   const amount = Math.min(100_000, Math.floor(demoCustomer.balance / 2));
   openEntry(demoCustomer.id, 'payment', { fromDemoGuide: true });
   entryAmount.value = (amount / 100).toFixed(2).replace('.', ',');
   updateEntryBalance();
 };
 $('#demo-restart').onclick = () => {
-  if (mode === 'demo') confirmReplacement(demoBook(), { restartDemo: true });
+  $('#confirm-dialog').showModal();
 };
 
+let quickKind='debt';
+function renderQuickActions(overview=debtOverview(book)){
+  const select=$('#quick-client'),selected=select.value,capacity=demoCapacity(book);
+  const clients=book.clients.filter(c=>quickKind==='debt'||overview.get(c.id).balance>0);
+  select.innerHTML=clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' — '+esc(rub(overview.get(c.id).balance))+'</option>').join('');
+  if(clients.some(c=>c.id===selected))select.value=selected;
+  $('#quick-continue').disabled=!select.value||!capacity.entries;
+  $('#quick-new').disabled=!capacity.clients;
+  $('#quick-payment').disabled=!capacity.entries||!book.clients.some(c=>overview.get(c.id).balance>0);
+  $('#quick-debt').disabled=!capacity.entries;
+  $('#quick-empty').hidden=clients.length>0&&capacity.entries>0;
+  $('#quick-empty').textContent=capacity.entries?'Нет подходящих клиентов.':'Лимит операций достигнут. Начните демо заново.';
+}
+function openQuick(kind){
+  quickKind=kind;renderQuickActions();
+  $('#quick-title').textContent=kind==='debt'?'Записать долг':'Принять оплату';
+  $('#quick-new').hidden=kind==='payment';
+  $('#quick-dialog').showModal();
+}
+$('#quick-client').onchange=()=>$('#quick-continue').disabled=!$('#quick-client').value||!demoCapacity(book).entries;
+$('#quick-debt').onclick=()=>openQuick('debt');
+$('#quick-payment').onclick=()=>openQuick('payment');
+$('#quick-continue').onclick=()=>{const id=$('#quick-client').value;if(!id)return;$('#quick-dialog').close();openEntry(id,quickKind,{returnFocus:'#quick-'+quickKind})};
+$('#quick-new').onclick=()=>{$('#quick-dialog').close();openClient()};
 function render(){
-  $('#mode-label').textContent=mode==='demo'?'ДЕМО · ВЫМЫШЛЕННЫЕ ДАННЫЕ':'МОЯ КНИГА';$('#mode-label').classList.toggle('demo',mode==='demo');$('#switch-mode').textContent=mode==='demo'?'Вернуться в мою книгу':'Посмотреть пример';
+  $('#mode-label').textContent='ДЕМО · ВЫМЫШЛЕННЫЕ ДАННЫЕ';$('#mode-label').classList.add('demo');
   const summary = debtOverview(book);
   const items = book.clients.map(client => ({ ...client, ...summary.get(client.id) }));
   renderDemoGuide(items);
@@ -201,9 +255,27 @@ function render(){
   $('#total').textContent = total('balance');
   $('#overdue').textContent = total('overdue');
   $('#due-soon').textContent = total('soon');
-  $('#active-count').textContent = `Клиентов с долгом: ${items.filter(client => client.balance > 0).length}`;
-  $('#paid-month').textContent=rub(activeEntries(book).filter(e=>{const d=new Date(e.date),n=new Date();return e.type==='payment'&&d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();}).reduce((n,e)=>n+e.amount,0));
+  $('#active-count').textContent = `Должников: ${items.filter(client => client.balance > 0).length}`;
+  $('#paid-month').textContent=rub(monthlyPayments(book));
   $('#client-count').textContent = book.clients.length;
+  renderQuickActions(summary);
+  const capacity=demoCapacity(book);
+  $('#add-client').disabled=!capacity.clients;
+  $('#demo-capacity').textContent='Можно добавить: '+capacity.clients+' клиентов · '+capacity.entries+' операций. После сброса лимиты восстановятся.';
+  $('#demo-capacity').hidden=capacity.clients>5&&capacity.entries>10;
+  $('#book-capacity').hidden=capacity.entries>10;
+  $('#book-capacity').textContent=capacity.entries?'Осталось тестовых операций: '+capacity.entries+'.':'Лимит операций достигнут. Начните демо заново.';
+  renderClients(items);
+  refreshClientSelect($('#history-client'),'Все клиенты');refreshClientSelect($('#book-client'),'Все клиенты');
+  renderHistory();
+  renderStats();
+  renderDates();
+  renderCollections();
+  $('#book-note').textContent='Это интерактивный пример Android-приложения. Изменения живут только до перезагрузки страницы; реальные данные не вводятся.';
+}
+function renderClients(items=null){
+  const capacity=demoCapacity(book);
+  if(!items){const summary=debtOverview(book);items=book.clients.map(client=>({...client,...summary.get(client.id)}));}
   $$('[data-filter]').forEach(button => {
     const selected = filter === button.dataset.filter;
     button.classList.toggle('selected', selected);
@@ -220,28 +292,91 @@ function render(){
   const shown = items.filter(c => `${c.name} ${c.phone}`.toLowerCase().includes(q) && matches[filter](c))
     .sort((a, b) => (filter === 'soon' ? a.soonDate.localeCompare(b.soonDate) : b.overdue - a.overdue)
       || b.balance - a.balance || a.name.localeCompare(b.name, 'ru'));
-  $('#clients').innerHTML=shown.length?shown.map(c=>`<div class="client-row"><button class="client-person" data-detail="${esc(c.id)}"><span class="avatar">${esc(c.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))}</span><span><strong>${esc(c.name)}</strong><small>${esc(c.phone||'Открыть историю клиента')}</small></span></button><div class="balance">${rub(c.balance)}<small>${c.balance?'остаток долга':'всё оплачено'}</small>${deadlineNote(c)}</div><div class="status ${c.overdue?'late':''}">${c.overdue?'◷ Срок прошёл':c.balance?'Ведём учёт':'✓ Расчёт закрыт'}</div><div class="row-actions"><button class="debt" data-entry="debt" data-client="${esc(c.id)}">＋ В долг</button><button class="pay" data-entry="payment" data-client="${esc(c.id)}" ${c.balance?'':'disabled'}>Принять оплату</button></div></div>`).join(''):`<div class="empty"><div class="empty-symbol">д.</div><h3>${book.clients.length?'Ничего не найдено':'Начните с первого клиента'}</h3><p>${book.clients.length?'Попробуйте другое имя или измените фильтр.':'Добавьте имя, запишите сумму — остаток посчитается автоматически.'}</p>${book.clients.length?'':'<button class="secondary" id="empty-add">＋ Добавить клиента</button>'}</div>`;
+  $('#client-filter-count').textContent='Найдено: '+shown.length+' из '+book.clients.length;
+  $('#client-filter-reset').hidden=filter==='all'&&!q;
+  $('#clients').innerHTML=shown.length?shown.map(c=>`<div class="client-row"><button class="client-person" data-detail="${esc(c.id)}"><span class="avatar">${esc(c.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))}</span><span><strong>${esc(c.name)}</strong><small>${esc(c.phone||'Открыть историю клиента')}</small></span></button><div class="balance">${rub(c.balance)}<small>${c.balance?'остаток долга':'всё оплачено'}</small>${deadlineNote(c)}</div><div class="status ${c.overdue?'late':''}">${c.overdue?'◷ Срок прошёл':c.balance?'Ведём учёт':'✓ Расчёт закрыт'}</div><div class="row-actions"><button class="debt" data-entry="debt" data-client="${esc(c.id)}" ${capacity.entries?'':'disabled'}>＋ В долг</button><button class="pay" data-entry="payment" data-client="${esc(c.id)}" ${c.balance&&capacity.entries?'':'disabled'}>Принять оплату</button></div></div>`).join(''):`<div class="empty"><div class="empty-symbol">д.</div><h3>${book.clients.length?'Ничего не найдено':'Начните с первого клиента'}</h3><p>${book.clients.length?'Попробуйте другое имя или измените фильтр.':'Добавьте имя, запишите сумму — остаток посчитается автоматически.'}</p>${book.clients.length?'':'<button class="secondary" id="empty-add">＋ Добавить клиента</button>'}</div>`;
   $('#empty-add')?.addEventListener('click',openClient);$$('[data-entry]').forEach(b=>b.onclick=()=>openEntry(b.dataset.client,b.dataset.entry));$$('[data-detail]').forEach(b=>b.onclick=()=>openDetail(b.dataset.detail));
-  $('#export-encrypted').disabled = loadBlocked;
-  renderHistory();$('#book-note').textContent=loadBlocked?'Ошибка чтения: исходные записи сохранены в браузере, изменения заблокированы.':mode==='demo'?'Режим примера: все имена, суммы и операции вымышлены. Ваша книга хранится отдельно.':'Записи сохраняются только в этом браузере. Синхронизация между устройствами пока не подключена.';
-  try{const last=localStorage.getItem(key()+'-backup');$('#backup-status').textContent=last?'Последняя выгрузка: '+dateText(last):'Резервная копия ещё не выгружалась.';}catch{}
+
 }
-function openClient(clientId=''){
-  if(loadBlocked)return toast('Восстановите книгу в разделе «Данные и копии».');
-  editClientId=typeof clientId==='string'?clientId:'';
-  $('#client-form').reset();$('#client-dialog .dialog-error').hidden=true;
-  const c=book.clients.find(c=>c.id===editClientId);
-  if(c){$('#client-form [name=name]').value=c.name;$('#client-form [name=phone]').value=c.phone;}
-  $('#client-submit-debt').hidden=!!c;$('#client-title').textContent=c?'Изменить клиента':'Новый клиент';$('#client-submit').textContent=c?'Сохранить изменения':'Создать карточку';$('#client-hint').textContent=c?'История и остаток клиента сохранятся.':'После создания карточки можно записать долг.';
+
+
+function renderCollections(){
+  const overview=debtOverview(book),items=book.clients.map(c=>({...c,...overview.get(c.id)}));
+  $('#collection-overdue').textContent=rub(items.reduce((n,c)=>n+c.overdue,0));
+  $('#collection-soon').textContent=rub(items.reduce((n,c)=>n+c.soon,0));
+  const shown=collectionRows(items,$('#collection-search').value,$('#collection-mode').value),capacity=demoCapacity(book);
+  $('#collection-count').textContent='Должников: '+shown.length;
+  $('#collection-list').innerHTML=shown.length?shown.map(c=>'<article class="card collection-row"><div><button type="button" class="collection-name" data-collection-client="'+esc(c.id)+'">'+esc(c.name)+'</button><p class="muted">'+(c.overdue?'Просрочено '+rub(c.overdue):c.soon?'За 7 дней '+rub(c.soon):'Без срочного срока')+'</p></div><strong>'+rub(c.balance)+'</strong><button type="button" class="primary collection-pay" data-collection-pay="'+esc(c.id)+'" '+(capacity.entries?'':'disabled')+'>Принять оплату</button></article>').join(''):'<p class="empty">Нет должников по выбранным условиям.</p>';
+  $$('[data-collection-client]').forEach(b=>b.onclick=()=>openDetail(b.dataset.collectionClient));
+  $$('[data-collection-pay]').forEach(b=>b.onclick=()=>openEntry(b.dataset.collectionPay,'payment'));
+}
+$('#collection-search').oninput=renderCollections;
+$('#collection-mode').onchange=renderCollections;
+let dateKind='debt',dateMode='list',dateSelected=today(),dateMonth=dateSelected.slice(0,7);
+function renderDates(){
+  const from=$('#book-from').value,to=$('#book-to').value,clientId=$('#book-client').value;
+  const invalid=!!((from&&to&&from>to)||(from&&from>today())||(to&&to>today()));
+  const groups=invalid?[]:bookDays(book,dateKind,{from,to,clientId});
+  $('#book-filter-error').hidden=!invalid;
+  $('#book-from').setAttribute('aria-invalid',String(invalid));$('#book-to').setAttribute('aria-invalid',String(invalid));
+  const filtered=!!(from||to||clientId);
+  $('#book-filter-status').hidden=!filtered||invalid;
+  $('#book-filter-status').textContent='По фильтру: '+rub(groups.reduce((sum,g)=>sum+g.total,0))+' · записей '+groups.reduce((sum,g)=>sum+g.entries.length,0);
+  for(const [id,active] of [['dates-debt',dateKind==='debt'],['dates-payment',dateKind==='payment'],['dates-list',dateMode==='list'],['dates-calendar',dateMode==='calendar']])$('#'+id).setAttribute('aria-pressed',String(active));
+  $('#calendar-panel').hidden=dateMode!=='calendar';$('#week-grid').hidden=dateMode==='calendar';$('#dates-list').hidden=dateMode==='list';$('#dates-calendar').hidden=dateMode==='calendar';$('#dates-heading').textContent=dateKind==='payment'?'Полученные оплаты':'Записи по датам';
+  const counts=new Map(groups.map(g=>[g.day,g.entries.length]));
+  $('#calendar-month').textContent=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(new Date(dateMonth+'-01T12:00:00'));
+  const monday=new Date(dateSelected+'T12:00:00Z');monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+  const week=Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)});
+  $('#calendar-next').disabled=dateMode==='calendar'?dateMonth>=today().slice(0,7):week.at(-1)>=today();
+  const weekdays=['пн','вт','ср','чт','пт','сб','вс'];
+  const dateDescription=(day,id)=>'<span hidden id="'+id+'">'+dateText(day)+', записей: '+(counts.get(day)||0)+'</span>';
+  $('#week-grid').innerHTML=week.map((day,i)=>{
+    const number=Number(day.slice(-2)),count=counts.get(day)||'—',id='week-date-description-'+day;
+    return '<button type="button" class="calendar-day week-day" data-day="'+day+'" aria-describedby="'+id+'" aria-pressed="'+(day===dateSelected)+'" '+(day>today()?'disabled':'')+'><small>'+weekdays[i]+'</small> <strong>'+number+'</strong> <small>'+count+'</small>'+dateDescription(day,id)+'</button>';
+  }).join('');
+  $('#calendar-grid').innerHTML=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>'<span class="calendar-weekday">'+x+'</span>').join('')+
+    calendarDays(dateMonth).map(day=>{
+      if(!day)return '<span></span>';
+      const number=Number(day.slice(-2)),count=counts.get(day),id='month-date-description-'+day;
+      return '<button type="button" class="calendar-day" data-day="'+day+'" aria-describedby="'+id+'" aria-pressed="'+(day===dateSelected)+'" '+(day>today()?'disabled':'')+'>'+number+(counts.has(day)?' <small>'+count+'</small>':'')+dateDescription(day,id)+'</button>';
+    }).join('');
+  const panel=$('#date-entries'),opened=new Set([...panel.querySelectorAll('details[open]')].map(x=>x.dataset.date));
+  if(invalid)panel.textContent='Исправьте даты фильтра.';
+  else if(dateMode==='calendar'||dateMode==='day'){const g=groups.find(g=>g.day===dateSelected);panel.innerHTML='<h3>'+dateText(dateSelected)+'</h3><p>Действительные записи: '+rub(g?.total||0)+'</p>'+historyRows(g?.entries||[])}
+  else panel.innerHTML=groups.length?groups.map(g=>'<details class="date-group" data-date="'+g.day+'" '+(opened.has(g.day)?'open':'')+'><summary><span>'+dateText(g.day)+' · '+g.entries.length+' зап.</span><strong>'+rub(g.total)+'</strong></summary>'+historyRows(g.entries)+'</details>').join(''):'<p>Нет записей.</p>';
+  $$('[data-day]').forEach(b=>b.onclick=()=>{dateSelected=b.dataset.day;dateMonth=dateSelected.slice(0,7);if(dateMode!=='calendar')dateMode='day';renderDates();$$('[data-day]').find(x=>x.dataset.day===dateSelected&&!x.closest('[hidden]'))?.focus()});
+}
+function moveMonth(delta){const d=new Date((dateMode==='calendar'?dateMonth+'-01':dateSelected)+'T12:00:00Z');if(dateMode==='calendar')d.setUTCMonth(d.getUTCMonth()+delta);else d.setUTCDate(d.getUTCDate()+7*delta);dateSelected=[d.toISOString().slice(0,10),today()].sort()[0];dateMonth=dateSelected.slice(0,7);renderDates()}
+$('#dates-debt').onclick=()=>{dateKind='debt';renderDates()};
+$('#dates-payment').onclick=()=>{dateKind='payment';renderDates()};
+$('#dates-list').onclick=()=>{dateMode='list';renderDates()};
+$('#dates-calendar').onclick=()=>{dateMode='calendar';renderDates()};
+$('#calendar-prev').onclick=()=>moveMonth(-1);
+$('#calendar-next').onclick=()=>moveMonth(1);
+$('#calendar-today').onclick=()=>{dateSelected=today();dateMonth=dateSelected.slice(0,7);if(dateMode!=='calendar')dateMode='day';renderDates()};
+for(const field of ['book-from','book-to'])$('#'+field).max=today();
+for(const field of ['book-client','book-from','book-to'])$('#'+field).onchange=renderDates;
+$('#book-filter-reset').onclick=()=>{$('#book-client').value='';$('#book-from').value='';$('#book-to').value='';renderDates()};
+const statistics=bindStatistics({queryOne:$, queryAll:$$, getBook:()=>book, rub, esc, dateText, openHistoryScope});
+function renderStats(){statistics.render();}
+
+function openClient(){
+  if(writing)return;
+  if(!demoCapacity(book).clients)return toast('Лимит клиентов достигнут. Начните демо заново.');
+  $('#client-form').reset();
+  $('#client-dialog .dialog-error').hidden=true;
+  $('#client-form [name=name]').value='Демо-клиент '+(book.clients.length+1);
+  $('#client-submit-debt').disabled=!demoCapacity(book).entries;
   $('#client-dialog').showModal();
 }
 $('#add-client').onclick=()=>openClient();
-$('#client-form').onsubmit=e=>{e.preventDefault();try{
-  const f=new FormData(e.target),name=f.get('name').trim(),phone=f.get('phone').trim();if(!name)throw Error('Введите имя клиента.');
-  const newClientId=editClientId||id();
-  save({...book,clients:editClientId?book.clients.map(c=>c.id===editClientId?{...c,name,phone}:c):[...book.clients,{id:newClientId,name,phone}]});
-  const addDebt=!editClientId&&e.submitter?.id==='client-submit-debt';
-  $('#client-dialog').close();if(editClientId)openDetail(editClientId);else if(addDebt)openEntry(newClientId,'debt');else toast('Карточка клиента создана.');
+$('#client-form').onsubmit=async e=>{e.preventDefault();if(writing)return;try{
+  const name='Демо-клиент '+(book.clients.length+1),newClientId=id();
+  await save({...book,clients:[...book.clients,{id:newClientId,name,phone:''}]});
+  const addDebt=e.submitter?.id==='client-submit-debt';
+  $('#client-dialog').close();
+  if(addDebt)openEntry(newClientId,'debt');else toast('Карточка клиента создана.');
 }catch(err){toast(err.message);}};
 const entryDialog = $('#entry-dialog');
 const entryForm = $('#entry-form');
@@ -252,34 +387,33 @@ const paymentActions = $('#payment-actions');
 const paymentRemaining = $('#payment-remaining');
 const fullPayment = $('#full-payment');
 
-function paymentAmount(value, currentBalance) {
-  const amount = moneyToCents(value);
-  if (amount > currentBalance) throw Error('Оплата превышает остаток долга.');
-  return amount;
-}
-
 function updateEntryBalance() {
   const current = balance(book, entryClient);
   $('#entry-balance').textContent = 'Текущий остаток: ' + rub(current);
-  if (entryType !== 'payment') return;
-
   fullPayment.disabled = current <= 0 || current > MAX_AMOUNT;
   paymentRemaining.textContent = '';
   entryAmount.removeAttribute('aria-invalid');
   if (!entryAmount.value.trim()) return;
   try {
-    const remaining = current - paymentAmount(entryAmount.value, current);
-    paymentRemaining.textContent = remaining === 0
-      ? 'После оплаты: долг закрыт.'
-      : 'После оплаты останется: ' + rub(remaining);
+    const {remaining}=previewOperation(entryAmount.value,current,entryType);
+    paymentRemaining.textContent = entryType==='debt' ? 'После записи: '+rub(remaining)
+      : remaining === 0 ? 'После оплаты: долг закрыт.' : 'После оплаты останется: ' + rub(remaining);
   } catch (error) {
     entryAmount.setAttribute('aria-invalid', 'true');
     paymentRemaining.textContent = error.message;
   }
 }
 
-function openEntry(clientId, type, { fromDemoGuide = false } = {}) {
+let entryReturnToDetail=false,entryReturnFocus=null;
+function openEntry(clientId, type, { fromDemoGuide = false, returnToDetail = false, returnFocus = null } = {}) {
+  if(writing)return;
+  if(!book.clients.some(c=>c.id===clientId))return toast('Клиент больше не найден.');
+  if(!demoCapacity(book).entries)return toast('Лимит операций достигнут. Начните демо заново.');
+  if(type==='payment'&&balance(book,clientId)<=0)return toast('У клиента нет долга.');
+  const active=document.activeElement;
+  entryReturnFocus=returnFocus || (active?.id?'#'+CSS.escape(active.id):active?.dataset.entry?'[data-entry="'+CSS.escape(type)+'"][data-client="'+CSS.escape(clientId)+'"]':active?.dataset.collectionPay?'[data-collection-pay="'+CSS.escape(clientId)+'"]':null);
   demoEntry = fromDemoGuide;
+  entryReturnToDetail=returnToDetail;
   entryClient = clientId;
   entryType = type;
   const client = book.clients.find(item => item.id === clientId);
@@ -310,17 +444,15 @@ fullPayment.onclick = () => {
   updateEntryBalance();
 };
 
-entryForm.onsubmit = event => {
+entryForm.onsubmit = async event => {
   event.preventDefault();
-  if (!entryDialog.open || entrySubmit.disabled) return;
+  if (!entryDialog.open || entrySubmit.disabled || writing) return;
   entryError.hidden = true;
 
   const fields = new FormData(entryForm);
   let amount;
   try {
-    amount = entryType === 'payment'
-      ? paymentAmount(fields.get('amount'), balance(book, entryClient))
-      : moneyToCents(fields.get('amount'));
+    amount = previewOperation(fields.get('amount'), balance(book, entryClient),entryType).amount;
   } catch (error) {
     entryAmount.setAttribute('aria-invalid', 'true');
     entryError.textContent = error.message;
@@ -334,15 +466,17 @@ entryForm.onsubmit = event => {
     const operation = {
       id: id(), clientId: entryClient, type: entryType, amount,
       date: new Date().toISOString(), due: entryType === 'debt' ? fields.get('due') : '',
-      note: fields.get('note').trim(),
+      note: entryType === 'debt' ? 'Демо: покупка в долг' : 'Демо: оплата',
     };
-    save(addEntry(book, operation));
+    await save(addEntry(book, operation));
     entryDialog.close();
-    if (demoEntry && mode === 'demo') {
+    if (demoEntry) {
       lastDemoPayment = { id: operation.id, remaining: balance(book, operation.clientId) };
       renderDemoOperation();
       demoOperation.focus();
     }
+    if(entryReturnToDetail)openDetail(entryClient);
+    else if(!demoEntry)focusEntryOrigin();
     toast(entryType === 'debt' ? 'Долг записан.' : 'Оплата сохранена. Остаток пересчитан.');
   } catch (error) {
     entryError.textContent = error.message;
@@ -353,11 +487,18 @@ entryForm.onsubmit = event => {
 };
 function openDetail(clientId){
   detailId=clientId;const c=book.clients.find(c=>c.id===clientId),last=activeEntries(book).filter(e=>e.clientId===clientId).at(-1);
+  if(!c)return toast('Клиент больше не найден.');
   $('#detail-name').textContent=c.name;
-  $('#detail-content').innerHTML=`<p>${esc(prefs.shop)} · ${esc(c.phone)} · Выписка на ${dateText(today())}${mode==='demo'?' · ДЕМО':''}</p><p class="muted">Долги и оплаты из книги магазина. Не является кассовым чеком.</p><div class="detail-balance">Остаток: ${rub(balance(book,clientId))}</div>${historyRows(book.entries.filter(e=>e.clientId===clientId))}`;
-  $('#detail-reverse').disabled=!last;$('#detail-dialog').showModal();
+  const capacity=demoCapacity(book),current=balance(book,clientId);
+  $('#detail-balance').textContent='Остаток: '+rub(current);$('#detail-payment').disabled=current<=0||!capacity.entries;
+  $('#detail-debt').disabled=!capacity.entries;
+  $('#detail-content').innerHTML=`<h3>История клиента</h3><p>${esc(prefs.shop)} · ${esc(c.phone)} · Выписка на ${dateText(today())} · ДЕМО</p><p class="muted">Долги и оплаты из книги магазина. Не является кассовым чеком.</p>${historyRows(book.entries.filter(e=>e.clientId===clientId))}`;
+  $('#detail-reverse').disabled=!last||!capacity.entries;$('#detail-dialog').showModal();
 }
-$('#detail-edit').onclick=()=>{$('#detail-dialog').close();openClient(detailId);};
+$('#detail-debt').onclick=()=>{if(writing)return;$('#detail-dialog').close();openEntry(detailId,'debt',{returnToDetail:true})};
+$('#detail-payment').onclick=()=>{if(writing)return;$('#detail-dialog').close();openEntry(detailId,'payment',{returnToDetail:true})};
+$('#detail-history').onclick=()=>{if(writing)return;$('#detail-dialog').close();openHistoryScope(detailId)};
+$('#detail-statistics').onclick=()=>{if(writing)return;$('#detail-dialog').close();$('#stats-client').value=detailId;switchView('statistics');statistics.selectSection('summary');$('#stats-client').focus()};
 $('#detail-reverse').onclick=()=>{
   const e=activeEntries(book).filter(e=>e.clientId===detailId).at(-1);if(!e)return;
   reverseEntryId=e.id;$('#detail-dialog').close();$('#reverse-form').reset();$('#reverse-dialog .dialog-error').hidden=true;
@@ -365,277 +506,101 @@ $('#detail-reverse').onclick=()=>{
   $('#reverse-description').textContent=`${book.clients.find(c=>c.id===detailId).name}: ${e.type==='debt'?'долг':'оплата'} ${rub(e.amount)} от ${dateText(e.date)}. Остаток после отмены: ${rub(after)}.`;
   $('#reverse-dialog').showModal();
 };
-$('#reverse-form').onsubmit=e=>{e.preventDefault();try{
-  const original=book.entries.find(e=>e.id===reverseEntryId),reason=new FormData(e.target).get('reason').trim();if(!original||!reason)throw Error('Укажите причину отмены.');
-  save(addEntry(book,{id:id(),clientId:original.clientId,type:'reversal',amount:original.amount,date:new Date().toISOString(),due:'',note:reason,reverses:original.id}));
+$('#reverse-form').onsubmit=async e=>{e.preventDefault();if(writing)return;try{
+  const original=book.entries.find(e=>e.id===reverseEntryId),reason='Демо: ошибочная запись';if(!original||!reason)throw Error('Укажите причину отмены.');
+  await save(addEntry(book,{id:id(),clientId:original.clientId,type:'reversal',amount:original.amount,date:new Date().toISOString(),due:'',note:reason,reverses:original.id}));
   $('#reverse-dialog').close();openDetail(original.clientId);
 }catch(err){toast(err.message);}};
-$('#print-statement').onclick=()=>window.print();$$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function downloadBackup(raw, encrypted = false) {
-  const suffix = encrypted ? '-protected' : '';
-  download(`dolgbook-${mode}-${today()}${suffix}.json`, raw, 'application/json');
-  try {
-    localStorage.setItem(key() + '-backup', new Date().toISOString());
-    render();
-  } catch {
-    // The file was already offered for download.
-  }
-  toast('Файл передан браузеру для скачивания.');
+function focusEntryOrigin(){
+  const target=entryReturnFocus?$(entryReturnFocus):null;
+  if(target&&!target.disabled&&target.getClientRects().length)target.focus({preventScroll:true});
+  else if(!$('#view-clients').hidden)$('#client-panel').focus({preventScroll:true});
+  else if(!$('#view-collections').hidden)$('#collection-search').focus({preventScroll:true});
+  else if(!$('#view-book').hidden)$('#book-title').focus({preventScroll:true});
 }
-$('#export-json').onclick = () => {
-  try {
-    const raw = loadBlocked ? localStorage.getItem(key()) : JSON.stringify(book);
-    if (!raw) throw Error('Нет данных для выгрузки.');
-    downloadBackup(raw);
-  } catch (error) {
-    toast(error.message);
+function dismissDialog(dialog){
+  if(writing)return;
+  dialog.close();
+  if(dialog===entryDialog){
+    if(entryReturnToDetail){openDetail(entryClient);$('#detail-'+entryType).focus();}
+    else focusEntryOrigin();
   }
-};
+  if(dialog.id==='reverse-dialog'){openDetail(detailId);$('#detail-reverse').focus();}
+}
+$('#print-statement').onclick=()=>window.print();
+$$('[data-close]').forEach(b=>b.onclick=()=>dismissDialog(b.closest('dialog')));
+$$('dialog').forEach(dialog=>dialog.addEventListener('cancel',event=>{
+  if(writing||dialog===entryDialog||dialog.id==='reverse-dialog'){event.preventDefault();dismissDialog(dialog);}
+}));
 function exportHistoryCsv(entries, filtered = false) {
-  const cell = value => {
-    const text = String(value);
-    const escaped = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
-    return '"' + escaped.replace(/"/g, '""') + '"';
-  };
-  const clients = new Map(book.clients.map(client => [client.id, client]));
-  const cancelled = new Set(book.entries.filter(entry => entry.type === 'reversal').map(entry => entry.reverses));
-  const columns = ['Клиент', 'Телефон', 'Дата', 'Тип', 'Сумма, ₽', 'Вернуть до', 'Комментарий', 'ID операции', 'Отменяет ID'];
-  if (filtered) columns.push('Статус');
-  const rows = entries.map(entry => {
-    const client = clients.get(entry.clientId);
-    const kind = { debt: 'Долг', payment: 'Оплата', reversal: 'Отмена' }[entry.type];
-    const row = [client.name, client.phone, entry.date, kind, (entry.amount / 100).toFixed(2).replace('.', ','), entry.due, entry.note, entry.id, entry.reverses || ''];
-    if (filtered) row.push(cancelled.has(entry.id) ? 'Отменено' : '');
-    return row;
-  });
-  const csv = '\ufeff' + [columns, ...rows].map(row => row.map(cell).join(';')).join('\r\n');
-  download(`dolgbook-${mode}${filtered ? '-history' : ''}-${today()}.csv`, csv, 'text/csv;charset=utf-8');
+  download(`dolgbook-${mode}${filtered ? '-history' : ''}-${today()}.csv`, historyCsv(book, entries, filtered), 'text/csv;charset=utf-8');
   toast('CSV передан браузеру для скачивания.');
 }
-$('#export-csv').onclick = () => {
-  if (loadBlocked) return toast('Сначала выгрузите исходную JSON-копию.');
-  exportHistoryCsv(book.entries);
-};
-const backupList = $('#local-backups');
-const backupStatus = $('#local-backup-status');
-const confirmBackup = $('#confirm-dialog');
-const applyBackup = $('#confirm-import');
-const cancelBackup = $('#confirm-cancel');
-let backupViewRequest = 0;
-let importRequest = 0;
-
-function refreshBackups() {
-  const bookKey = key();
-  const request = ++backupViewRequest;
-  backupList.replaceChildren();
-  backupStatus.textContent = 'Загрузка копий…';
-  listBackups(bookKey).then(snapshots => {
-    if (request !== backupViewRequest) return;
-    backupStatus.textContent = snapshots.length ? '' : 'Автоматических копий пока нет.';
-    for (const snapshot of snapshots) {
-      const item = document.createElement('li');
-      const title = document.createElement('span');
-      const time = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'medium' });
-      title.textContent = time.format(new Date(snapshot.date)) + (snapshot.summary
-        ? ` · Клиенты: ${snapshot.summary.clients}, операции: ${snapshot.summary.entries}`
-        : ' · Исходные данные до восстановления');
-      const actions = document.createElement('div');
-      const restore = document.createElement('button');
-      restore.type = 'button';
-      restore.className = 'secondary';
-      restore.textContent = 'Восстановить';
-      restore.onclick = () => {
-        try {
-          confirmReplacement(validateBook(JSON.parse(snapshot.raw)));
-        } catch {
-          toast('Эта копия повреждена. Её можно скачать для проверки.');
-        }
-      };
-      const exportButton = document.createElement('button');
-      exportButton.type = 'button';
-      exportButton.className = 'secondary';
-      exportButton.textContent = 'Скачать JSON';
-      exportButton.onclick = () => download(
-        `dolgbook-${mode}-${snapshot.date.replaceAll(':', '-')}.json`,
-        snapshot.raw, 'application/json',
-      );
-      if (snapshot.summary) actions.append(restore);
-      actions.append(exportButton);
-      item.append(title, actions);
-      backupList.append(item);
-    }
-  }).catch(() => {
-    if (request === backupViewRequest) backupStatus.textContent = 'Локальные копии недоступны. Скачайте JSON вручную.';
-  });
+const {refreshLegacyBackups} = bindLegacyExport({$, dateText, toast});
+$('#confirm-cancel').onclick=()=>$('#confirm-dialog').close();
+$('#confirm-import').onclick=()=>{$('#confirm-dialog').close();resetDemo();};
+let prefs={shop:'Демо-магазин',tablet:false};
+function applyPrefs(){document.body.classList.toggle('tablet-mode',prefs.tablet);$('#tablet-mode').setAttribute('aria-pressed',String(prefs.tablet));$('#tablet-mode').textContent=prefs.tablet?'Обычный режим':'Крупный режим';$('#shop-title').textContent=prefs.shop;}
+$('#tablet-mode').onclick=()=>{prefs.tablet=!prefs.tablet;applyPrefs();};
+// Entry URLs are an allowlisted navigation hint, never a financial instruction.
+const scenarioDefinitions = new Map([
+  ['debt', {view:'book',title:"Записать долг",description:"Выберите вымышленного клиента и внесите сумму покупки. Остаток изменится только после подтверждения.",action:"Записать долг"}],
+  ['payment', {view:'book',title:"Отметить оплату",description:"Попробуйте частичный возврат долга с предложенной тестовой суммой.",action:"Попробовать оплату"}],
+  ['deadlines', {view:'collections',title:"Проверить сроки",description:"Открыт рабочий список просроченных долгов. Можно переключиться на ближайшие семь дней.",action:"Ближайшие 7 дней"}],
+  ['history', {view:'history',title:"Найти операцию",description:"Выберите клиента, период или тип операции в фильтрах истории.",action:"К фильтрам"}],
+  ['calendar', {view:'book',title:"Книга по датам",description:"Выберите день календаря, затем переключитесь между долгами и оплатами.",action:"К календарю"}],
+  ['statistics', {view:'statistics',title:"Открыть статистику",description:"Выберите период и клиента, изучите динамику и рейтинг должников.",action:"К показателям"}],
+]);
+let activeScenario = null;
+function dismissScenario(){
+  activeScenario = null;
+  $('#scenario-panel').hidden = true;
+  const url = new URL(location.href);
+  if(url.searchParams.has('scenario')){
+    url.searchParams.delete('scenario');
+    history.replaceState(history.state,'',url);
+  }
 }
-
-function recordBackup(bookKey, raw, currentBook) {
-  const summary = currentBook
-    ? { clients: currentBook.clients.length, entries: currentBook.entries.length }
-    : null;
-  storeBackup(bookKey, raw, summary).then(() => {
-    if (bookKey === key()) refreshBackups();
-  }).catch(() => {
-    if (bookKey !== key()) return;
-    ++backupViewRequest;
-    backupStatus.textContent = 'Не удалось сохранить автоматическую копию. Скачайте JSON вручную.';
-  });
+function scenarioFocus(selector){
+  const element=$(selector);
+  if(!element)return;
+  element.scrollIntoView({block:'center'});
+  element.focus({preventScroll:true});
 }
-
-function confirmReplacement(next, { restartDemo = false } = {}) {
-  pending = { next, bookKey: key(), raw: localStorage.getItem(key()), restartDemo };
-  $('#confirm-title').textContent = restartDemo ? 'Начать пример заново?' : 'Заменить текущую книгу?';
-  applyBackup.textContent = restartDemo ? 'Начать заново' : 'Заменить книгу';
-  const description = `Клиенты: ${book.clients.length} → ${next.clients.length}. Операции: ${book.entries.length} → ${next.entries.length}.`;
-  const protection = pending.raw === null ? '' : ' Текущая версия сохранится в автоматических копиях.';
-  $('#confirm-text').textContent = `${mode === 'demo' ? 'Будет заменена книга примера.' : 'Будет заменена ваша книга.'} ${description}${protection}`;
-  confirmBackup.querySelector('.dialog-error').hidden = true;
-  confirmBackup.showModal();
-}
-
-const passwordDialog = $('#backup-password-dialog');
-const passwordForm = $('#backup-password-form');
-const passwordInput = $('#backup-password');
-const repeatInput = $('#backup-password-repeat');
-const passwordSubmit = $('#backup-password-submit');
-const passwordClose = $('#backup-password-close');
-let passwordTask;
-
-function openPasswordDialog(task) {
-  passwordTask = task;
-  const exporting = task.kind === 'export';
-  passwordForm.reset();
-  passwordInput.minLength = exporting ? 12 : 0;
-  passwordInput.autocomplete = exporting ? 'new-password' : 'off';
-  repeatInput.required = exporting;
-  $('#backup-password-repeat-label').hidden = !exporting;
-  $('#backup-password-title').textContent = exporting ? 'Копия с паролем' : 'Открыть защищённую копию';
-  $('#backup-password-help').textContent = exporting
-    ? 'Придумайте пароль из 12–128 символов и сохраните его отдельно. Без него книгу из этого файла восстановить нельзя.'
-    : 'Введите пароль, с которым сохранили файл.';
-  passwordSubmit.textContent = exporting ? 'Создать копию' : 'Проверить пароль';
-  passwordDialog.querySelector('.dialog-error').hidden = true;
-  passwordDialog.showModal();
-  passwordInput.focus();
-}
-
-$('#export-encrypted').onclick = () => {
-  if (!loadBlocked) openPasswordDialog({ kind: 'export', raw: JSON.stringify(book) });
-};
-passwordDialog.addEventListener('cancel', event => {
-  if (passwordSubmit.disabled) event.preventDefault();
-});
-passwordDialog.addEventListener('close', () => {
-  if (passwordDialog.open) return;
-  passwordTask = undefined;
-  passwordForm.reset();
-});
-passwordForm.onsubmit = async event => {
-  event.preventDefault();
-  if (!passwordTask || passwordSubmit.disabled) return;
-  const task = passwordTask;
-  const password = passwordInput.value;
-  if (task.kind === 'export' && password !== repeatInput.value) {
-    toast('Пароли не совпадают.');
+function enterScenario(){
+  const url=new URL(location.href);
+  const values=url.searchParams.getAll('scenario');
+  const key=values.length===1?values[0]:'';
+  const config=scenarioDefinitions.get(key);
+  const requestedView=url.hash.slice(1);
+  if(!config || (requestedView && requestedView!==config.view)){
+    if(values.length)dismissScenario();
+    switchView(requestedView||'book');
     return;
   }
-  passwordSubmit.disabled = passwordClose.disabled = true;
-  passwordDialog.querySelector('.dialog-error').hidden = true;
-  try {
-    if (task.kind === 'export') {
-      const payload = await encryptBackup(task.raw, password);
-      passwordDialog.close();
-      downloadBackup(payload, true);
-    } else {
-      const raw = await decryptBackup(task.envelope, password);
-      const next = validateBook(JSON.parse(raw));
-      passwordDialog.close();
-      confirmReplacement(next);
-    }
-  } catch (error) {
-    toast(error.message);
-  } finally {
-    passwordSubmit.disabled = passwordClose.disabled = false;
+  activeScenario=key;
+  if(key==='deadlines'){$('#collection-mode').value='overdue';$('#collection-search').value='';renderCollections();}
+  if(key==='calendar'){dateMode='calendar';renderDates();}
+  url.hash=config.view;
+  history.replaceState(history.state,'',url);
+  switchView(config.view);
+  $('#scenario-title').textContent=config.title;
+  $('#scenario-description').textContent=config.description;
+  $('#scenario-action').textContent=config.action;
+  $('#scenario-panel').hidden=false;
+}
+$('#scenario-dismiss').onclick=()=>{dismissScenario();scenarioFocus('#switch-mode');};
+$('#scenario-action').onclick=()=>{
+  const config=scenarioDefinitions.get(activeScenario);
+  if(!config)return;
+  switchView(config.view);
+  switch(activeScenario){
+    case 'debt': if(!$('#quick-dialog').open)openQuick('debt'); break;
+    case 'payment': if(!$('#entry-dialog').open)demoPayment.click(); break;
+    case 'deadlines': $('#collection-mode').value='soon';renderCollections();scenarioFocus('#collection-mode');break;
+    case 'history': scenarioFocus('#history-filters');break;
+    case 'calendar': dateMode='calendar';renderDates();scenarioFocus('#dates-calendar');if($('#dates-calendar').hidden)scenarioFocus('#calendar-today');break;
+    case 'statistics': scenarioFocus('#stats-period');break;
   }
 };
-
-const backupFileInput = $('#import-json');
-$('#choose-backup-file').onclick = () => backupFileInput.click();
-backupFileInput.onchange = async event => {
-  const file = event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
-  const request = ++importRequest;
-  const bookKey = key();
-  try {
-    if (file.size > MAX_ENCRYPTED_BYTES) throw Error('Файл слишком большой.');
-    const envelope = JSON.parse(await file.text());
-    if (request !== importRequest || bookKey !== key()) return;
-    if (isEncryptedBackup(envelope)) {
-      openPasswordDialog({ kind: 'import', envelope });
-    } else {
-      if (file.size > MAX_BACKUP_BYTES) throw Error('Обычная копия больше 16 МБ.');
-      confirmReplacement(validateBook(envelope));
-    }
-  } catch (error) {
-    if (request === importRequest && bookKey === key()) {
-      toast(error instanceof SyntaxError ? 'Файл не является корректным JSON.' : error.message);
-    }
-  }
-};
-
-cancelBackup.onclick = () => confirmBackup.close();
-confirmBackup.addEventListener('close', () => { pending = null; });
-confirmBackup.addEventListener('cancel', event => {
-  if (applyBackup.disabled) event.preventDefault();
-});
-applyBackup.onclick = async () => {
-  if (!pending || applyBackup.disabled) return;
-  const { next, bookKey, raw, restartDemo } = pending;
-  applyBackup.disabled = cancelBackup.disabled = true;
-  confirmBackup.querySelector('.dialog-error').hidden = true;
-  try {
-    if (raw !== null) {
-      const summary = loadBlocked ? null : { clients: book.clients.length, entries: book.entries.length };
-      try {
-        await storeBackup(bookKey, raw, summary);
-      } catch {
-        throw Error('Не удалось сохранить текущую книгу в автоматических копиях. Восстановление остановлено.');
-      }
-    }
-    if (bookKey !== key() || localStorage.getItem(bookKey) !== raw) {
-      throw Error('Книга изменилась в другой вкладке. Закройте окно и выберите копию заново.');
-    }
-    const wasBlocked = loadBlocked;
-    loadBlocked = false;
-    try {
-      save(next);
-      if (mode === 'demo') {
-        lastDemoPayment = null;
-        renderDemoOperation();
-      }
-    } catch (error) {
-      loadBlocked = wasBlocked;
-      throw error;
-    }
-    confirmBackup.close();
-    toast(restartDemo ? 'Пример начат заново.' : 'Книга восстановлена.');
-  } catch (error) {
-    toast(error.message);
-  } finally {
-    applyBackup.disabled = cancelBackup.disabled = false;
-  }
-};
-window.addEventListener('storage', e => {
-  if (e.key !== key()) return;
-  load();
-  if (entryDialog.open) updateEntryBalance();
-});
-let prefs={shop:'Мой магазин',tablet:false};
-try{const p=JSON.parse(localStorage.getItem('dolgbook-preferences')||'null');if(p){if(typeof p.shop==='string'&&p.shop.trim()&&p.shop.length<=80)prefs.shop=p.shop.trim();prefs.tablet=p.tablet===true;}}catch{}
-function applyPrefs(){document.body.classList.toggle('tablet-mode',prefs.tablet);$('#tablet-mode').setAttribute('aria-pressed',String(prefs.tablet));$('#tablet-mode').textContent=prefs.tablet?'Обычный режим':'Крупный режим';$('#shop-title').textContent=prefs.shop;$('#shop-name').value=prefs.shop;}
-function savePrefs(next){try{localStorage.setItem('dolgbook-preferences',JSON.stringify(next));prefs=next;applyPrefs();}catch{toast('Не удалось сохранить настройки браузера.');}}
-$('#tablet-mode').onclick=()=>savePrefs({...prefs,tablet:!prefs.tablet});
-$('#shop-form').onsubmit=e=>{e.preventDefault();const name=$('#shop-name').value.trim();if(!name)return toast('Введите название магазина.');savePrefs({...prefs,shop:name});};
-applyPrefs();switchView(location.hash.slice(1)||'book');load();
+applyPrefs();load();enterScenario();

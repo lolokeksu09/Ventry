@@ -16,7 +16,8 @@ check_release() {
     for attempt in {1..20}; do
         if curl --noproxy '*' --resolve ventrylab.top:443:127.0.0.1 -fsS --max-time 5 https://ventrylab.top/healthz | grep -Fxq ok &&
            curl --noproxy '*' --resolve ventrylab.top:443:127.0.0.1 -fsS --max-time 5 https://ventrylab.top/version.json | cmp -s "$dir/site/version.json" - &&
-           curl --noproxy '*' --resolve ventrylab.top:443:127.0.0.1 -fsS --max-time 5 https://ventrylab.top/ | cmp -s "$dir/site/index.html" -; then
+           curl --noproxy '*' --resolve ventrylab.top:443:127.0.0.1 -fsS --max-time 5 https://ventrylab.top/ | cmp -s "$dir/site/index.html" - &&
+           [[ "$(curl --noproxy '*' --resolve ventrylab.top:443:127.0.0.1 -sS --max-time 5 -o /dev/null -w '%{http_code}' https://ventrylab.top/__ventry_not_found__)" == 404 ]]; then
             return 0
         fi
         sleep 2
@@ -25,7 +26,7 @@ check_release() {
 }
 
 if [[ "${SSH_ORIGINAL_COMMAND:-}" == "ventry-deploy-capabilities" ]]; then
-    printf '%s\n' 'VENTRY_STAGED_DEPLOY_V1'
+    printf '%s\n' 'VENTRY_STAGED_DEPLOY_V2'
     exit 0
 fi
 
@@ -34,6 +35,12 @@ if [[ "${SSH_ORIGINAL_COMMAND:-}" == "ventry-deploy" ]]; then
     install -d -m 755 "$root" "$root/releases"
     exec 9>"$root/.deploy.lock"
     flock -n 9 || { echo 'VENTRY_DEPLOY_BUSY' >&2; exit 1; }
+    # Keep space for the incoming archive, extracted candidate and image layers.
+    available="$(df -Pk "$root" | awk 'NR==2 {print $4}')"
+    [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 2097152 )) || { echo 'VENTRY_DEPLOY_DISK_LOW' >&2; exit 1; }
+    if [[ -e "$root/.activation-pending" || -L "$root/.activation-pending" ]]; then
+        echo 'VENTRY_DEPLOY_RECOVERY_REQUIRED' >&2; exit 1
+    fi
     workdir="$(mktemp -d "$root/.incoming.XXXXXXXX")"
     activation=0
     cleanup() {
@@ -49,6 +56,7 @@ if [[ "${SSH_ORIGINAL_COMMAND:-}" == "ventry-deploy" ]]; then
                     ln -s "$previous" "$workdir/rollback-current"
                     mv -Tf "$workdir/rollback-current" "$root/current"
                 fi
+                rm -f -- "$root/.activation-pending"
                 echo 'VENTRY_ROLLBACK_OK' >&2
             else
                 echo 'VENTRY_ROLLBACK_FAILED; operator intervention required' >&2
@@ -111,7 +119,9 @@ with tarfile.open(archive, "r:gz") as bundle:
 manifest_path = destination / "deploy/release-manifest.json"
 manifest = json.loads(manifest_path.read_text())
 version = json.loads((destination / "site/version.json").read_text())
-if (not isinstance(manifest, dict) or not re.fullmatch(r"[0-9a-f]{40}", version.get("commit", ""))):
+if (not isinstance(manifest, dict) or not isinstance(version, dict)
+        or not isinstance(version.get("commit"), str)
+        or not re.fullmatch(r"[0-9a-f]{40}", version["commit"])):
     raise SystemExit("Invalid release metadata")
 actual = {}
 for file in destination.rglob("*"):
@@ -148,6 +158,10 @@ PY
     compose_at "$candidate" "$candidate/image.yaml" build --pull web
     docker run --rm -v "$candidate/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
+    # Record recovery information before switching; an interrupted process must
+    # not allow a second deployment to obscure the previous image or directory.
+    printf 'previous=%s\ncandidate=%s\nrollback_image=%s\n' "$previous" "$candidate" "$old_tag" > "$workdir/activation-pending"
+    mv -Tf "$workdir/activation-pending" "$root/.activation-pending"
     # From here any command failure restores the previously verified container.
     activation=1
     compose_at "$candidate" "$candidate/image.yaml" up -d --no-build --pull never --force-recreate web
@@ -155,6 +169,7 @@ PY
     ln -s "$candidate" "$workdir/current"
     mv -Tf "$workdir/current" "$root/current"
     activation=0
+    rm -f -- "$root/.activation-pending"
     printf '%s\n' "VENTRY_DEPLOY_OK"
     exit 0
 fi

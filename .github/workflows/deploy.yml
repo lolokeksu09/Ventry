@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'frontend/**'
       - 'deploy/**'
       - 'compose.yaml'
       - 'tools/**'
@@ -40,28 +41,55 @@ jobs:
             --env GIT_CONFIG_KEY_0=safe.directory \
             --env GIT_CONFIG_VALUE_0=/repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
-            git --no-banner --redact=100 --log-opts="--all" /repo
+            git --no-banner --verbose --redact=100 --gitleaks-ignore-path=/repo/.gitleaksignore --log-opts="--all" /repo
       - name: Проверить JS и файлы сайта
         run: |
           set -eu
+          bash -n deploy/ventry-github-status tests/staged-deploy-rehearsal.sh
+          python3 tests/deploy-package.py
+          python3 tools/build-frontend.py --check
+          node --check site/raschet/demo-export.js
+          node --check site/raschet/legacy-export.js
+          node --check site/raschet/statistics-view.js
+          node --test tests/frontend-architecture.cjs tests/raschet-export.mjs
           node --check site/app.js
           node --check site/company-nav.js
           node --check site/raschet/app.js
           node --check site/raschet/ledger.js
-          bash -n deploy/ventry-github-status
-          python3 tests/deploy-package.py
+          node --check site/raschet/book-storage.js
+          node --test tests/raschet-scale.mjs
           node tests/copy-link.cjs
           node --test tests/raschet-history.mjs
           node --test tests/raschet-backups.mjs
           node --test tests/raschet-backup-encryption.mjs
           node --test tests/raschet-deadlines.mjs
           python3 tools/verify-site.py
+          python3 tools/build-navigation.py --check
+          python3 tools/verify-performance.py
+          python3 tools/sync-releases.py --check
+          python3 tools/build-catalog.py --check
+          python3 -m unittest discover -s tests -p test_catalog.py
+          python3 -m unittest discover -s tests -p test_release_sync.py
           python3 tools/verify-security.py
           test -s site/index.html
           test -s site/styles.css
           test -s site/favicon.svg
       - name: Проверить Docker Compose
-        run: docker compose -f compose.yaml config --quiet
+        run: |
+          set -euo pipefail
+          docker compose -f compose.yaml config --format json > "$RUNNER_TEMP/ventry-compose.json"
+          python3 - "$RUNNER_TEMP/ventry-compose.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              web = json.load(stream)["services"]["web"]
+          assert web["read_only"] is True
+          assert web["cap_drop"] == ["ALL"]
+          assert web["cap_add"] == ["NET_BIND_SERVICE"]
+          assert "no-new-privileges:true" in web["security_opt"]
+          assert web["logging"]["driver"] == "json-file"
+          assert web["logging"]["options"] == {"max-size": "10m", "max-file": "3"}
+          assert not web.get("privileged", False)
+          PY
       - name: Подготовить Go 1.27.4 для исправленной сборки Caddy
         uses: actions/setup-go@v6
         with:
@@ -77,6 +105,8 @@ jobs:
         run: docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" ventry-caddy:patched-test caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Протестировать CSP и закрытые маршруты работающего Caddy
         run: bash tests/security-http.sh
+      - name: Проверить публичный контур лицензирования без production
+        run: bash tests/license-ingress-http.sh
       - name: Передать проверенную сборку Caddy для деплоя
         uses: actions/upload-artifact@v4
         with:
@@ -85,9 +115,25 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  staged-rehearsal:
+    # Hosted runner only. No SSH keys, no production data, no production DNS.
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ventry-caddy-patched
+          path: deploy
+      - name: Rehearse staged activation and rollback with real Docker and TLS
+        run: bash tests/staged-deploy-rehearsal.sh
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: validate
+    needs: [validate, staged-rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -117,11 +163,11 @@ jobs:
           printf '%s\n' "$VENTRY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/ventry_key" "$HOME/.ssh/known_hosts"
           ssh-keygen -y -f "$HOME/.ssh/ventry_key" >/dev/null
-      - name: Проверить версию установленного серверного entrypoint
+      - name: Проверить установленный restricted entrypoint
         run: |
           set -euo pipefail
           ssh -i "$HOME/.ssh/ventry_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
-            root@135.106.227.179 ventry-deploy-capabilities | grep -Fxq 'VENTRY_STAGED_DEPLOY_V1'
+            root@135.106.227.179 ventry-deploy-capabilities | grep -Fxq 'VENTRY_STAGED_DEPLOY_V2'
       - name: Опубликовать пакет через ограниченную SSH-команду
         run: |
           set -euo pipefail
@@ -130,17 +176,7 @@ jobs:
           from pathlib import Path
           Path('site/version.json').write_text(json.dumps({'commit': os.environ['GITHUB_SHA']}))
           PYVERSION
-          python3 - <<'PYMANIFEST'
-          import hashlib, json
-          from pathlib import Path
-          manifest = Path('deploy/release-manifest.json')
-          files = [Path('compose.yaml')] + [p for directory in ('site', 'deploy') for p in Path(directory).rglob('*') if p.is_file() and p != manifest]
-          result = {}
-          for path in sorted(files):
-              with path.open('rb') as f:
-                  result[path.as_posix()] = hashlib.file_digest(f, 'sha256').hexdigest()
-          manifest.write_text(json.dumps(result, sort_keys=True) + '\n', encoding='utf-8')
-          PYMANIFEST
+          python3 tools/build-release-manifest.py .
           tar -czf ventry-release.tar.gz compose.yaml site deploy
           ssh -i "$HOME/.ssh/ventry_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
             root@135.106.227.179 ventry-deploy < ventry-release.tar.gz | tee deploy-output.log
@@ -160,6 +196,10 @@ jobs:
           grep -Fiq "content-security-policy: default-src 'none'; script-src 'self'; style-src 'self';" "$RUNNER_TEMP/ventry-headers"
           grep -iq '^x-content-type-options: nosniff' "$RUNNER_TEMP/ventry-headers"
           grep -iq '^x-frame-options: DENY' "$RUNNER_TEMP/ventry-headers"
+          if grep -iq '^server:' "$RUNNER_TEMP/ventry-headers"; then echo 'Unexpected Server header'; exit 1; fi
+          status="$(curl --silent --show-error --max-time 15 --request POST --dump-header "$RUNNER_TEMP/ventry-method" --output /dev/null --write-out '%{http_code}' "$url/")"
+          test "$status" = 405
+          grep -Eiq '^allow: GET, HEAD[[:space:]]*$' "$RUNNER_TEMP/ventry-method"
           grep -Eiq '^cache-control: no-cache[[:space:]]*$' "$RUNNER_TEMP/ventry-headers"
           curl --fail --silent --show-error --head --max-time 15 "$url/index.html" > "$RUNNER_TEMP/ventry-index-headers"
           grep -Eiq '^cache-control: no-cache[[:space:]]*$' "$RUNNER_TEMP/ventry-index-headers"
@@ -172,7 +212,7 @@ jobs:
             curl --fail --silent --show-error --max-time 15 --output "$RUNNER_TEMP/ventry-asset" "$url/$path"
             cmp "$file" "$RUNNER_TEMP/ventry-asset"
           done < <(find site -type f ! -name index.html ! -name version.json | sort)
-          for page in about approach projects contact projects/raschet raschet legal privacy; do
+          for page in about approach projects contact projects/raschet raschet legal privacy releases docs support status explore; do
             curl --fail --silent --show-error --max-time 15 --output "$RUNNER_TEMP/ventry-page.html" "$url/$page/"
             cmp "site/$page/index.html" "$RUNNER_TEMP/ventry-page.html"
           done
@@ -181,3 +221,25 @@ jobs:
           # Preserve the temporary HTTPS hostname while publishing new canonical URLs.
           curl --fail --silent --show-error --max-time 15 "$legacy/healthz" | grep -Fx 'ok'
           test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$url/__ventry_not_found__")" = 404
+      - name: Проверить публичный HTTPS лицензирования
+        run: |
+          set -euo pipefail
+          url='https://license.ventrylab.top'
+          # Invalid synthetic activation never mutates customer data. Require backend JSON,
+          # not a generic proxy 404; normal TLS verification remains enabled.
+          ready=0
+          for i in $(seq 1 30); do
+            if code="$(curl -sS --max-time 8 -o "$RUNNER_TEMP/license-denial.json" -w '%{http_code}' -H 'Content-Type: application/json' --data '{"installation_id":"00000000-0000-0000-0000-000000000001","product":"raschet"}' "$url/api/v1/entitlement")" &&
+              test "$code" = 404 &&
+              python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["error"]=="activation_unavailable"' "$RUNNER_TEMP/license-denial.json"; then
+              ready=1; break
+            fi
+            sleep 4
+          done
+          test "$ready" = 1
+          for path in / /download /api/v1/download /api/v1/session /api/v1/projects /api/v1/customers/x /api/v1/backups/list /api/v1/backups/1/read /api/v1/backups/1/put; do
+            for method in GET POST; do
+              test "$(curl -sS --max-time 10 -X "$method" -o /dev/null -w '%{http_code}' "$url$path")" = 404
+            done
+          done
+          echo LICENSE_PUBLIC_HTTPS_OK

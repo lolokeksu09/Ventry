@@ -1,0 +1,78 @@
+name: Build public Delivery Rust service with compatible dependency cache
+description: Reuse public Cargo dependencies and debug compilation inputs, rebuild application and run requested tests.
+inputs:
+  mode:
+    description: build or test-build
+    required: true
+outputs:
+  cache-hit:
+    description: Exact cache key restored
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Validate scope and fingerprint toolchain
+      id: fingerprint
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]
+        case "$MODE" in build|test-build) ;; *) exit 2 ;; esac
+        : "${ImageOS:?Hosted runner image required}"
+        : "${ImageVersion:?Hosted runner version required}"
+        test -s delivery/service/Cargo.lock
+        rustup toolchain install 1.94.0 --profile minimal
+        digest=$(
+          {
+            rustc +1.94.0 -vV
+            sha256sum delivery/service/Cargo.toml delivery/service/Cargo.lock
+            (cd "$ACTION_DIR" && sha256sum action.yml)
+            printf '%s\n' "${RUSTFLAGS:-}" "${CARGO_ENCODED_RUSTFLAGS:-}"
+          } | sha256sum | cut -d' ' -f1
+        )
+        printf 'key=ventry-delivery-rust-v1-%s-%s-%s-%s-%s-%s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$ImageOS" "$ImageVersion" "$MODE" "$digest" >> "$GITHUB_OUTPUT"
+    - name: Restore only public build dependencies
+      id: restore
+      continue-on-error: true
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/index
+          ~/.cargo/registry/src
+          delivery/service/target/debug/deps
+          delivery/service/target/debug/.fingerprint
+          delivery/service/target/debug/build
+        key: ${{ steps.fingerprint.outputs.key }}
+    - name: Rebuild exact application and run requested tests
+      shell: bash
+      working-directory: delivery/service
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        start=$(date +%s)
+        # Discard cached outputs belonging to our application, retain dependency compilation.
+        cargo +1.94.0 clean --locked -p ventry-delivery
+        if [[ "$MODE" == test-build ]]; then
+          cargo +1.94.0 test --locked
+        fi
+        cargo +1.94.0 build --locked
+        test -x target/debug/ventry-delivery
+        echo "VENTRY_RUST_BUILD_SECONDS=$(($(date +%s)-start)) mode=$MODE"
+    - name: Save public build cache before any service credentials or fixtures
+      if: steps.restore.outputs.cache-hit != 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/index
+          ~/.cargo/registry/src
+          delivery/service/target/debug/deps
+          delivery/service/target/debug/.fingerprint
+          delivery/service/target/debug/build
+        key: ${{ steps.fingerprint.outputs.key }}

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "raschet",
+    "name": "Расчёт",
+    "category": "Учёт для малого бизнеса",
+    "platform": "Приложение для Android · демо в браузере",
+    "description": "Долги клиентов, частичные оплаты и остатки — в одной книге.",
+    "features": [
+      "Книга клиентов и календарь операций",
+      "История покупок в долг и оплат",
+      "Статистика магазина и отдельного клиента"
+    ],
+    "product": "/projects/raschet/",
+    "demo": "/raschet/?demo=1",
+    "icon": "/images/raschet-icon.svg",
+    "image": "/images/raschet/android-book.webp",
+    "image_alt": "Долговая книга Расчёт на Android: остаток, быстрые действия и календарь",
+    "image_width": 540,
+    "image_height": 1200,
+    "gallery": "/projects/raschet/#gallery-title",
+    "releases": "/releases/",
+    "docs": "/docs/",
+    "featured": true,
+    "review": {
+      "docs_tag": "raschet-v0.29.0-beta.1-rc.2",
+      "android_min": "8.0",
+      "api_min": 26,
+      "screenshot_date": "2026-11-25",
+      "signed_candidate": {
+        "version": "0.31.0-beta.10",
+        "code": 45,
+        "verified_on": "2026-11-28",
+        "revision": "0b56d0d1fbec1665b2e50814332ae0c77131e6d3",
+        "run": 46182208794
+      },
+      "physical_acceptance": "unconfirmed",
+      "distribution": "unconfirmed",
+      "cloud_backup": "closed_test",
+      "book_sync": "not_available"
+    }
+  }
+]
