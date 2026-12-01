@@ -56,3 +56,18 @@ test('shared knowledge search tolerates punctuation, ё and full-width text',()=
   assert.equal(matchKnowledge(item,knowledgeTerms('неизвестный'),'all'),false);
   assert.equal(knowledgeTerms('x'.repeat(121))[0].length,120);
 });
+
+const assistance = vm.runInNewContext(source + '\ngetRequestAssistance;', {URLSearchParams});
+test('request assistance uses fixed reviewed paths and templates',()=>{
+  const expected={first:'/docs/#get-app',update:'/support/#update-error',compatibility:'/support/#android-compatibility',terms:'/releases/#signed-candidate'};
+  for(const [purpose,href] of Object.entries(expected)){
+    const help=assistance('raschet',purpose);
+    assert.equal(help.href,href);
+    assert.ok(help.template.length>0&&help.template.length<=800);
+    assert.equal(build({...base,purpose}).guidance,help.guidance);
+  }
+  assert.equal(assistance('support','update').href,'/support/#support-faq');
+  assert.equal(assistance('partner','first').href,'/about/');
+  assert.equal(assistance('https://evil.invalid','<script>').href,'/docs/#get-app');
+  assert.equal(assistance('raschet','first&message=SECRET').href,'/docs/#get-app');
+});
