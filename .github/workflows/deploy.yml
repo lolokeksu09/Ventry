@@ -45,6 +45,9 @@ jobs:
       - name: Проверить JS и файлы сайта
         run: |
           set -eu
+          bash -n deploy/ventry-github-status
+          bash -n tests/staged-deploy-rehearsal.sh
+          python3 tests/deploy-package.py
           python3 tools/build-frontend.py --check
           node --check site/raschet/demo-export.js
           node --check site/raschet/legacy-export.js
@@ -97,7 +100,12 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/build-patched-caddy.sh
+          # Artifact extraction does not preserve executable modes. Exercise that
+          # exact input mode in the primary build, rather than only testing 0755.
+          chmod 0644 deploy/caddy-patched
+          stat -c 'Caddy build input mode=%a size=%s' deploy/caddy-patched
           docker build -t ventry-caddy:patched-test -f deploy/Dockerfile .
+          chmod 0755 deploy/caddy-patched
 
       - name: Проверить конфигурацию исправленного Caddy
         run: docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" ventry-caddy:patched-test caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -113,9 +121,32 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  staged-rehearsal:
+    # Hosted runner only. No SSH keys, no production data, no production DNS.
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ventry-caddy-patched
+          path: deploy
+      - name: Inspect downloaded binary before isolated rehearsal
+        run: |
+          set -euo pipefail
+          test -s deploy/caddy-patched
+          stat -c 'Downloaded mode=%a size=%s' deploy/caddy-patched
+          sha256sum deploy/caddy-patched
+          go version -m deploy/caddy-patched | grep -Eq '^[[:space:]]*dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0([[:space:]]|$)'
+      - name: Rehearse staged activation and rollback with real Docker and TLS
+        run: bash tests/staged-deploy-rehearsal.sh
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: validate
+    needs: [validate, staged-rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -131,6 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s deploy/caddy-patched
+          chmod 0755 deploy/caddy-patched
           go version -m deploy/caddy-patched | grep -Eq '^[[:space:]]*dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0([[:space:]]|$)'
       - name: Подготовить SSH
         env:
@@ -145,6 +177,11 @@ jobs:
           printf '%s\n' "$VENTRY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/ventry_key" "$HOME/.ssh/known_hosts"
           ssh-keygen -y -f "$HOME/.ssh/ventry_key" >/dev/null
+      - name: Проверить установленный restricted entrypoint
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/ventry_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
+            root@135.106.227.179 ventry-deploy-capabilities | grep -Fxq 'VENTRY_STAGED_DEPLOY_V2'
       - name: Опубликовать пакет через ограниченную SSH-команду
         run: |
           set -euo pipefail
@@ -153,6 +190,7 @@ jobs:
           from pathlib import Path
           Path('site/version.json').write_text(json.dumps({'commit': os.environ['GITHUB_SHA']}))
           PYVERSION
+          python3 tools/build-release-manifest.py .
           tar -czf ventry-release.tar.gz compose.yaml site deploy
           ssh -i "$HOME/.ssh/ventry_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
             root@135.106.227.179 ventry-deploy < ventry-release.tar.gz | tee deploy-output.log
