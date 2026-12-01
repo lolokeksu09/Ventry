@@ -729,7 +729,7 @@ try:
     assert js("return location.hash") == "#history"
     assert js("return document.activeElement.hasAttribute('data-operation-id')")
     assert "1 000" in driver.switch_to.active_element.text.replace("\\xa0"," ").replace("\\u202f"," ")
-    click_visible("training-action")
+    click_visible("training-history-next")
     assert js("return location.hash") == "#statistics"
     assert js("return document.querySelector('#stats-client').value") == "demo-0"
     assert js("return document.querySelector('#stats-period').value") == "today"
@@ -744,6 +744,28 @@ try:
     click_visible("training-close")
     assert js("return document.querySelector('#training-panel').hidden")
     assert js("return document.querySelector('#total').textContent") == after
+    assert js("return localStorage.getItem('dolgbook-v1-own')") == "training-isolation-test"
+    # A reversed training payment invalidates progress; reset requires confirmation.
+    click_visible("training-start")
+    click_visible("training-action")
+    click_visible("entry-submit")
+    wait.until(lambda _: js("return document.querySelector('#training-progress').textContent==='Шаг 2 из 3'"))
+    js("document.querySelector('[data-view=clients]').click()")
+    wait.until(lambda _: driver.find_element(By.CSS_SELECTOR, '[data-detail=demo-0]').is_displayed())
+    driver.find_element(By.CSS_SELECTOR, '[data-detail=demo-0]').click()
+    click_visible("detail-reverse")
+    driver.find_element(By.CSS_SELECTOR, '#reverse-form button[type=submit]').click()
+    wait.until(lambda _: js("return document.querySelector('#training-progress').textContent==='Шаг 1 из 3'"))
+    assert "отменена" in driver.find_element(By.ID,"training-feedback").get_attribute("textContent")
+    driver.find_element(By.CSS_SELECTOR, '#detail-dialog [data-close]').click()
+    assert js("return document.querySelector('#total').textContent") == after
+    click_visible("switch-mode")
+    click_visible("confirm-cancel")
+    assert js("return !document.querySelector('#training-panel').hidden")
+    click_visible("switch-mode")
+    click_visible("confirm-import")
+    wait.until(lambda _: js("return document.querySelector('#training-panel').hidden && location.hash==='#book'"))
+    assert js("return document.querySelector('#total').textContent") == before
     assert js("return localStorage.getItem('dolgbook-v1-own')") == "training-isolation-test"
     # Duplicate/contradictory entry hints cannot activate training.
     driver.get(BASE + "/raschet/?demo=1&scenario=training&scenario=payment")

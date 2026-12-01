@@ -1,4 +1,4 @@
-import {MAX_AMOUNT,today,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries,previewOperation,monthlyPayments,demoCapacity,checkDemoCapacity} from './ledger.js';
+import {MAX_AMOUNT,today,localDay,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries,previewOperation,monthlyPayments,demoCapacity,checkDemoCapacity} from './ledger.js';
 import { filterHistory, historyPage, HISTORY_PAGE_SIZE } from './history.js';
 import { download, historyCsv } from './demo-export.js';
 import { bindLegacyExport } from './legacy-export.js';
@@ -239,16 +239,18 @@ function trainingPayment() {
 function renderTraining() {
   trainingPanel.hidden = !training;
   trainingStart.hidden = Boolean(training);
+  $('#training-history-next').hidden = training?.step !== 3;
   if (!training) return;
   const feedback = $('#training-feedback');
-  let payment = trainingPayment();
+  const payment = trainingPayment();
   if (training.paymentId && !payment) {
     training = { step: 1, paymentId: null, notice: 'Учебная оплата отменена. Запишите новую, чтобы продолжить.' };
+    $('#training-history-next').hidden = true;
   }
   const descriptions = {
     1: ['Запишите тестовую оплату', 'Выберите предложенную сумму или измените её. Подтвердите оплату в форме — до подтверждения книга не изменится.', 'Открыть форму оплаты'],
     2: ['Найдите запись в истории', 'Оплата записана. Откройте именно эту операцию, чтобы сверить сумму и клиента.', 'Найти учебную оплату'],
-    3: ['Посмотрите статистику клиента', 'Операция найдена. Откройте статистику того же клиента за сегодня.', 'Открыть статистику'],
+    3: ['Посмотрите статистику клиента', 'Операция найдена. Откройте статистику того же клиента за день учебной оплаты.', 'Открыть статистику'],
     4: ['Обучение завершено', 'Вы записали оплату, нашли её в истории и открыли статистику клиента. Можно продолжить знакомство с книгой.', 'Вернуться к книге'],
   };
   const [title, description, action] = descriptions[training.step];
@@ -294,7 +296,9 @@ trainingAction.onclick = () => {
       renderTraining();
     }
   } else if (training.step === 3) {
-    $('#stats-period').value = 'today';
+    const day = localDay(payment.date);
+    $('#stats-period').value = day === today() ? 'today' : 'custom';
+    if (day !== today()) { $('#stats-from').value = day; $('#stats-to').value = day; }
     $('#stats-client').value = payment.clientId;
     statistics.selectSection('summary');
     switchView('statistics');
@@ -309,6 +313,7 @@ trainingAction.onclick = () => {
 $('#demo-restart').onclick = () => {
   $('#confirm-dialog').showModal();
 };
+$('#training-history-next').onclick = () => { if (training?.step === 3) trainingAction.click(); };
 
 let quickKind='debt';
 function renderQuickActions(overview=debtOverview(book)){
