@@ -47,6 +47,21 @@ def performance_budget(samples):
             failures.append({"metric": key, "median": value, "limit": limit})
     return {"route": route, "values": values, "failures": failures}
 
+def compare_performance(baseline, candidate):
+    """Report same-runner medians; deltas are candidate minus baseline, not field data."""
+    before = performance_budget(baseline)
+    after = performance_budget(candidate)
+    if before["route"] != after["route"]:
+        raise ValueError("Mixed comparison routes")
+    metrics = {}
+    for key in PERFORMANCE_LIMITS:
+        left = before["values"].get(key, {}).get("median")
+        right = after["values"].get(key, {}).get("median")
+        metrics[key] = {"baseline":left, "candidate":right,
+                        "delta":None if left is None or right is None else right-left}
+    return {"route":before["route"], "metrics":metrics}
+
+
 @contextmanager
 def preview(root):
     process = subprocess.Popen(["python3", str(root/"tests/serve-preview.py")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -99,7 +114,13 @@ def scan(route, desktop, output, full):
     shift_sources = [{"selector":item.get("node",{}).get("selector"), "score":item.get("score"),
                       "causes":[sub.get("cause") for sub in item.get("subItems",{}).get("items",[]) if sub.get("cause")]}
                      for item in audits.get("layout-shifts",{}).get("details",{}).get("items",[]) if isinstance(item,dict)]
+    blocking = audits.get("render-blocking-insight", {}).get("details", {}).get("items", [])
+    lcp_nodes = [item.get("selector") for item in audits.get("lcp-breakdown-insight", {}).get("details", {}).get("items", []) if item.get("type") == "node"]
+    requests = audits.get("network-requests", {}).get("details", {}).get("items", [])
     summary = {"route":route, "lighthouse_version":data["lighthouseVersion"],
+               "lcp_nodes":lcp_nodes,
+               "render_blocking_resources":[{"url":item.get("url"), "bytes":item.get("totalBytes"), "estimated_wasted_ms":item.get("wastedMs")} for item in blocking],
+               "network":{"request_count":len(requests), "transferred_bytes":sum(item.get("transferSize", 0) for item in requests)} if requests else None,
                "layout_shift_sources":shift_sources,
                "scores":{k:v.get("score") for k,v in data["categories"].items()},
                "metrics":{k:audits[k].get("numericValue") for k in METRICS if k in audits},
@@ -126,16 +147,24 @@ def main():
     baseline = run(args.baseline.resolve(),baseline_routes,desktop,output/"baseline") if baseline_routes else []
     candidate = run(ROOT,routes,desktop,output/"candidate")
     extra_samples = []
+    baseline_extra_samples = []
+    comparisons = []
     budgets = []
     if args.group == "mobile-core":
         targets = [r for r in routes if r in CORE]
-        extra_samples = [run(ROOT, targets, desktop, output/f"candidate-repeat-{i}") for i in range(2, PERFORMANCE_SAMPLES+1)]
+        for i in range(2, PERFORMANCE_SAMPLES+1):
+            baseline_extra_samples.append(run(args.baseline.resolve(), targets, desktop, output/f"baseline-repeat-{i}"))
+            extra_samples.append(run(ROOT, targets, desktop, output/f"candidate-repeat-{i}"))
         for entry in candidate:
             if entry["route"] in targets:
                 samples = [entry] + [next(s for s in batch if s["route"] == entry["route"]) for batch in extra_samples]
                 budget = performance_budget(samples)
                 budgets.append(budget)
                 print(json.dumps({"performance_budget":budget},ensure_ascii=False),flush=True)
+                prior_samples = [next(s for s in batch if s["route"] == entry["route"]) for batch in [baseline]+baseline_extra_samples]
+                comparison = compare_performance(prior_samples, samples)
+                comparisons.append(comparison)
+                print(json.dumps({"performance_comparison":comparison},ensure_ascii=False),flush=True)
     all_candidate_samples = candidate + [entry for batch in extra_samples for entry in batch]
     previous = {r["route"]:r for r in baseline}
     regressions = []
@@ -149,6 +178,7 @@ def main():
               "group":args.group,"baseline":baseline,"candidate":candidate,
               "accessibility_regressions":regressions,
               "performance_budgets":budgets, "performance_repeat_samples":extra_samples,
+              "baseline_repeat_samples":baseline_extra_samples, "performance_comparisons":comparisons,
               "review_required":any(r["accessibility_findings"] for r in all_candidate_samples),
               "manual_checks_required":["screen reader","keyboard interaction beyond automated smoke","200% text enlargement","real device verification"]}
     (output/"summary.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
