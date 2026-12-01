@@ -524,6 +524,35 @@ try:
         assert js("return document.querySelector(\'#request-purpose-group\').hidden")
         assert js("""return new URLSearchParams(document.querySelector(\'#request-mail\').getAttribute(\'href\').split(\'?\')[1]).get(\'body\')===\'\'""")
     report["apk_request_purpose"] = "PASS"
+    # Local request assistant: explicit template only, no overwrite and exact review.
+    load("/contact/?topic=raschet&purpose=update#request",390,844)
+    assert js("return document.querySelector('#request-message').value") == ""
+    assert "JSON" in js("return document.querySelector('#request-hint').textContent")
+    click_visible("request-template")
+    draft_message = js("return document.querySelector('#request-message').value")
+    assert "Текущая версия приложения" in draft_message
+    assert js("return document.querySelector('#request-template').disabled")
+    js("document.querySelector('#request-purpose').value='compatibility';document.querySelector('#request-purpose').dispatchEvent(new Event('change'))")
+    assert js("return document.querySelector('#request-message').value") == draft_message
+    assert js("return document.querySelector('#request-template').disabled")
+    js("document.querySelector('#request-template').click()")
+    assert js("return document.querySelector('#request-message').value") == draft_message
+    js("const m=document.querySelector('#request-message');m.value='';m.dispatchEvent(new Event('input'))")
+    click_visible("request-template")
+    assert "Вопрос о совместимости" in js("return document.querySelector('#request-message').value")
+    click_visible("request-preview")
+    assert js("return document.querySelector('#request-preview').getAttribute('aria-expanded')") == "true"
+    assert js("""const q=new URLSearchParams(document.querySelector('#request-mail').getAttribute('href').split('?')[1]);const text=document.querySelector('#request-text').value;return text.includes('Кому: ventrybusinesswork@gmail.com')&&text.includes(q.get('subject'))&&text.includes(q.get('body').replace(/\\r\\n/g,'\\n'))""")
+    capture("ui-390-request-review.png")
+    js("const m=document.querySelector('#request-message');m.value='Свой вопрос';m.dispatchEvent(new Event('input'))")
+    assert js("return document.querySelector('#request-preview').getAttribute('aria-expanded')") == "false"
+    assert js("return document.querySelector('#request-fallback').hidden")
+    driver.refresh()
+    assert js("return document.querySelector('#request-message').value") == ""
+    load("/contact/?topic=support&issue=backup#request",390,844)
+    assert js("return document.querySelector('#request-template').disabled")
+    assert "На каком шаге" in js("return document.querySelector('#request-message').value")
+    report["request_assistant"] = "PASS"
 
     load("/docs/",390,844)
     search = driver.find_element(By.ID,"docs-search")

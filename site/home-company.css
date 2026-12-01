@@ -283,3 +283,16 @@ html.ventry-js .copy-email[hidden]{display:flex;visibility:hidden}
 @media(prefers-reduced-motion:reduce){.ventry-amoled *, .ventry-amoled *::before,.ventry-amoled *::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
 
 .request-preview{background:none;border:0;color:var(--ventry-text);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:8px 0;cursor:pointer}
+
+/* V-11: one local composer, explicit review and non-destructive prompts. */
+.request-message-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.request-message-tools .request-limit{margin:0}
+.request-preview:disabled{opacity:.55;cursor:default}
+.request-review{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
+.request-review .request-review-heading{font-size:15px;font-weight:600;color:var(--ink);margin:0 0 6px}
+.request-review>p:not(.request-review-heading):not(.copy-status){font-size:13px;margin:0}
+.request-next{border-top:1px solid var(--line);padding-top:16px;margin-top:22px}
+.request-next h3{font-size:15px;margin:0 0 8px;letter-spacing:0}
+.request-next ol{margin:0;padding-left:20px;font-size:13px;color:var(--ventry-muted);line-height:1.55}
+.request-next li{padding:4px 0}
+.request-next p{font-size:12px;line-height:1.5;margin:10px 0 0}

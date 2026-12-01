@@ -122,6 +122,24 @@ function readRequestRoute(search) {
     ['compatibility', 'Совместимость с устройством'],
     ['terms', 'Условия получения и использования']
   ]);
+  // Fixed prompts, not answers. No draft fields are read from arbitrary URL parameters.
+  const acquisitionPrompts = new Map([
+    ['first', ['Опишите задачи магазина и уточните порядок получения Android-версии.', 'Для какого учёта нужно приложение: \nЧто хочу уточнить о получении: ']],
+    ['update', ['Укажите установленную версию и модель устройства. Перед обновлением сохраните JSON-копию.', 'Текущая версия приложения: \nЧто хочу уточнить об обновлении: ']],
+    ['compatibility', ['Укажите модель телефона и версию Android. Совместимость конкретного устройства уточняется в ответе.', 'Какие функции нужно проверить на устройстве: \nВопрос о совместимости: ']],
+    ['terms', ['Опишите, какие условия использования хотите уточнить. Это не оформление покупки.', 'Планируемый способ использования: \nВопрос об условиях: ']]
+  ]);
+  function requestPrompt(topic, purpose) {
+    if (topic === 'support') return {guidance: topics.get('support')[1], template: readRequestRoute('?topic=support&issue=report').message};
+    if (topic === 'partner') return {guidance: topics.get('partner')[1], template: 'Предложение: \nОжидаемый результат: '};
+    const prompt = topic === 'raschet' && acquisitionPrompts.get(purpose);
+    if (prompt) return {guidance: prompt[0], template: prompt[1]};
+    return {guidance: topics.get('raschet')[1], template: 'Для каких задач нужен Расчёт: \nЧто хочу уточнить: '};
+  }
+  function applyRequestTemplate(message, topic, purpose) {
+    // Even an existing whitespace-only draft may be replaced; all meaningful text stays untouched.
+    return message.trim() ? message : requestPrompt(topic, purpose).template;
+  }
   const recipient = 'ventrybusinesswork@gmail.com';
   // URLSearchParams normalizes malformed Unicode; mailto requires percent-encoded spaces.
   const encode = value => new URLSearchParams([['v', value]]).toString().slice(2).replace(/\+/g, '%20');
@@ -150,6 +168,7 @@ if (requestControls) {
   const message = document.querySelector('#request-message');
   const hint = document.querySelector('#request-hint');
   const limit = document.querySelector('#request-limit');
+  const template = document.querySelector('#request-template');
   const mail = document.querySelector('#request-mail');
   const copy = document.querySelector('#request-copy');
   const status = document.querySelector('#request-status');
@@ -171,22 +190,34 @@ if (requestControls) {
   const refresh = () => {
     revision += 1;
     const value = draft();
-    hint.textContent = value.guidance;
+    hint.textContent = requestPrompt(topic.value, purpose.value).guidance;
+    template.disabled = Boolean(message.value.trim());
     context.hidden = topic.value === 'partner';
     purposeGroup.hidden = topic.value !== 'raschet';
     limit.textContent = Math.min(message.value.length, 800) + ' / 800 символов';
     mail.href = 'mailto:' + recipient + '?subject=' + encode(value.subject) + '&body=' + encode(value.body);
     status.textContent = '';
     fallback.hidden = true;
+    preview.setAttribute('aria-expanded', 'false');
     manual.value = '';
   };
   topic.addEventListener('change', refresh);
   purpose.addEventListener('change', refresh);
   message.addEventListener('input', refresh);
+  template.addEventListener('click', () => {
+    const next = applyRequestTemplate(message.value, topic.value, purpose.value);
+    if (next === message.value) return;
+    message.value = next;
+    refresh();
+    message.focus();
+    message.setSelectionRange(message.value.length, message.value.length);
+    status.textContent = 'Шаблон добавлен. Дополните его своими сведениями.';
+  });
   [device, android, version].forEach(field => field.addEventListener('input', refresh));
   const revealDraft = value => {
     manual.value=value.text;
     fallback.hidden=false;
+    preview.setAttribute('aria-expanded', 'true');
     manual.focus();
     manual.select();
   };

@@ -56,3 +56,20 @@ test('shared knowledge search tolerates punctuation, ё and full-width text',()=
   assert.equal(matchKnowledge(item,knowledgeTerms('неизвестный'),'all'),false);
   assert.equal(knowledgeTerms('x'.repeat(121))[0].length,120);
 });
+
+const prompts = vm.runInNewContext(source + '\n({requestPrompt,applyRequestTemplate});', {URLSearchParams});
+test('acquisition prompts are fixed, relevant and non-destructive',()=>{
+  const {requestPrompt,applyRequestTemplate}=prompts;
+  for(const purpose of ['first','update','compatibility','terms']){
+    const p=requestPrompt('raschet',purpose);
+    assert.ok(p.guidance.length>0&&p.template.length>0&&p.template.length<=800);
+    assert.equal(applyRequestTemplate('', 'raschet',purpose),p.template);
+    assert.equal(applyRequestTemplate('  Мой текст\n ', 'raschet',purpose),'  Мой текст\n ');
+  }
+  assert.notEqual(requestPrompt('raschet','first').template,requestPrompt('raschet','update').template);
+  assert.match(requestPrompt('raschet','update').guidance,/JSON/);
+  assert.match(requestPrompt('support','update').template,/Шаги воспроизведения/);
+  assert.match(requestPrompt('partner','first').template,/Предложение/);
+  assert.doesNotMatch(requestPrompt('raschet','SECRET').template,/SECRET/);
+  assert.equal(applyRequestTemplate('  ', 'raschet','first'),requestPrompt('raschet','first').template);
+});
