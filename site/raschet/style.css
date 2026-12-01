@@ -487,3 +487,76 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 }
 
 @media screen and (max-width:700px){html{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom));scroll-padding-top:12px}main button,main input,main select{scroll-margin-block:12px}}
+
+/* Website-level links; demo navigation and ledger behavior are unchanged. */
+@media screen{
+ .demo-site-route{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;padding:9px 0;border-bottom:1px solid var(--line)}
+ .demo-site-route p{margin:0;color:var(--muted);font-size:12px;line-height:1.4;max-width:48ch}
+ .demo-site-route>div{display:flex;flex-wrap:wrap;gap:4px 16px}
+ .demo-site-route a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:600}
+}
+@media screen and (max-width:700px){.demo-site-route{padding:7px 0 3px;gap:0}.demo-site-route p{flex-basis:100%}.demo-site-route>div{width:100%;justify-content:space-between;gap:8px}}
+@media print{.demo-site-route{display:none!important}}
+
+/* Optional guided entry, never mutates the ledger until a confirmed action. */
+.scenario-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 22px;align-items:center;margin:16px 0;padding:16px;border:1px solid var(--line);border-left:3px solid var(--green);border-radius:8px;background:var(--surface)}
+.scenario-panel h2{margin:4px 0;font-size:20px;line-height:1.3}
+.scenario-panel p{margin:0;color:var(--muted);font-size:13px}
+.scenario-panel .scenario-label{font-size:11px;color:var(--green)}
+.scenario-actions{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.scenario-actions button,.scenario-actions a{font-size:13px;min-height:44px}
+.scenario-actions a{display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:900px){.scenario-panel{grid-template-columns:1fr}}
+@media print{.scenario-panel{display:none!important}}
+
+/* Accessible navigation and keyboard focus, including narrow-screen labels. */
+.demo-skip{position:fixed;top:10px;left:12px;z-index:300;transform:translateY(calc(-100% - 24px));padding:12px 16px;min-height:44px;background:var(--ventry-primary);color:var(--ventry-on-primary);border-radius:6px;font-weight:600}
+.demo-skip:focus{transform:none}
+#demo-main:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ventry-focus);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Ventry 4 workspace: one compact hierarchy for book filters, collections and analytics. */
+.workspace-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.workspace-fields label,.chart-controls label{font-size:13px;color:var(--muted);min-width:0}
+.workspace-fields input,.workspace-fields select,.collection-controls select,.chart-controls select{display:block;width:100%;margin-top:6px;min-height:44px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;padding:8px}
+.book-filter-panel{border-block:1px solid var(--line);margin:10px 0;padding:4px 0}
+.book-filter-panel summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--green)}
+.book-filter-panel button{margin:12px 0}
+.collection-summary{margin:0 0 14px}
+.collection-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px;margin-bottom:12px}
+.collection-controls label{margin:0;min-width:0}
+.collection-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:16px;margin-bottom:10px;align-items:start}
+.collection-name{padding:0;text-align:left;background:transparent;font-size:16px;overflow-wrap:anywhere}
+.collection-row p{margin:0}.collection-row>strong{font-variant-numeric:tabular-nums;padding-top:12px}
+.collection-pay{grid-column:1/-1}
+.stats-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 14px}
+.stats-tabs button{padding:8px 4px;min-height:44px;background:transparent;color:var(--muted);border-bottom:2px solid var(--line);border-radius:0;font-size:13px}
+.stats-tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--green)}
+#view-statistics .stats-controls{padding:14px;margin-bottom:12px}
+.chart-selected{fill:var(--green);opacity:.12}
+.chart-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:end;margin:12px 0}
+.chart-controls button{padding:0;min-height:44px}.chart-controls select{font-size:13px}
+.stats-chart{cursor:pointer}.detail-balance{overflow-wrap:anywhere}
+@media(max-width:480px){.collection-controls{grid-template-columns:minmax(0,1fr)}.workspace-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-fields label:first-child{grid-column:1/-1}}
+@media print{body.print-stats .stats-tabs{display:none!important}}
+
+/* Dynamic date occupies its own stable row instead of rewrapping actions after first paint. */
+@media screen and (max-width:700px){
+ main header{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"date badge" "size reset";gap:4px 8px;align-items:center;min-height:0;height:auto}
+ main header #today{grid-area:date;display:flex;align-items:center;min-height:2.8em;line-height:1.4}
+ main header .header-actions{display:contents}
+ main header #mode-label{grid-area:badge;justify-self:end;max-width:100%;min-height:31px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.2;letter-spacing:0;font-size:10px;padding:4px 6px}
+ main header #tablet-mode{grid-area:size}
+ main header #switch-mode{grid-area:reset}
+ main header .header-actions .text-button{min-height:var(--ventry-touch-min);padding:6px 8px;font-size:12px;line-height:1.3;border:1px solid var(--line);border-radius:var(--ventry-control-radius);white-space:normal}
+ main header #tablet-mode[aria-pressed=true]{border-color:var(--green);background:var(--surface);color:var(--ink)}
+ main header #switch-mode{color:var(--ink)}
+}
+
+/* V-05: feedback belongs to the active list or operation, not a global re-render. */
+.client-filter-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 12px 8px;color:var(--muted);font-size:13px}
+.client-filter-tools p{margin:0}.client-filter-tools button{min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.demo-capacity{margin:0 12px 12px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:13px}
+#payment-remaining{display:block;min-height:1.4em;margin:8px 0 12px;line-height:1.4}
+#payment-actions{margin-bottom:4px}
+#entry-form:has(input[aria-invalid=true]) #payment-remaining{color:var(--error)}

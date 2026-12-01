@@ -7,6 +7,8 @@
   <title>Контакты — Ventry</title>
   <meta name="description" content="Как связаться с Ventry по вопросам сотрудничества и проектов.">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta name="twitter:card" content="summary_large_image">
   <meta property="og:title" content="Контакты — Ventry">
   <meta property="og:description" content="Как связаться с Ventry по вопросам сотрудничества и проектов.">
   <meta property="og:url" content="https://ventrylab.top/contact/">
@@ -16,9 +18,11 @@
   <meta property="og:image:height" content="675">
   <link rel="canonical" href="https://ventrylab.top/contact/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/brand.css">
-  <link rel="stylesheet" href="/home-company.css?v=ventry-2-editorial">
-  <script defer src="/company-nav.js?v=pages-1"></script>
+  <link rel="preload" href="/fonts/golos-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/golos-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/brand.css?v=ventry-audit-4">
+  <link rel="stylesheet" href="/home-company.css?v=ventry-audit-4">
+  <script src="/company-nav.js?v=ventry-audit-4"></script>
 </head>
 <body class="ventry-amoled section-page">
   <svg xmlns="http://www.w3.org/2000/svg" class="brand-sprite" aria-hidden="true" focusable="false" width="0" height="0">
@@ -28,42 +32,35 @@
       <path fill="#fff1d2" d="m31 39 2-10a3 3 0 0 1 2-2l7-2-4 18-2 6Z"/>
     </symbol>
   </svg>
-  <a class="skip" href="#main">Перейти к содержимому</a>
-  <header class="mobile-top">
-    <a class="mobile-brand" href="/" aria-label="Ventry — на главную"><svg class="brand-logo" width="38" height="38" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#ventry-brand-logo"/></svg><span>Ventry</span></a>
-    <details class="mobile-nav">
-      <summary><span>Меню</span><span class="menu-glyph" aria-hidden="true"><i></i><i></i></span></summary>
-      <nav aria-label="Мобильная навигация">
-        <a href="/">Главная</a>
-        <a href="/about/">О Ventry</a>
-        <a href="/approach/">Подход</a>
-        <a href="/projects/">Проекты</a>
-        <a href="/contact/" aria-current="page">Контакты</a>
+  <!-- HEADER:START -->
+  <a class="ventry-skip" href="#main">Перейти к содержимому</a>
+  <header class="ventry-header" id="top">
+    <div class="ventry-header-inner">
+      <a class="ventry-header-brand" href="/" aria-label="Ventry — на главную"><img src="/images/ventry-mark.webp" width="36" height="36" alt=""><span>Ventry</span></a>
+      <a class="header-search" href="/explore/">Поиск</a>
+      <button class="ventry-menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Открыть меню"><span></span><span></span><span></span></button>
+      <nav class="ventry-nav" id="main-nav" aria-label="Основная навигация">
+        <a href="/projects/">Продукты</a>
+        <a href="/releases/">Обновления</a>
+        <a href="/docs/">Документация</a>
+        <a href="/support/">Поддержка</a>
+        <a href="/about/" aria-current="location">Компания</a>
       </nav>
-    </details>
+      <a class="ventry-header-contact" href="/contact/#request">Написать нам</a>
+    </div>
   </header>
-  <header class="rail">
-    <a class="rail-brand" href="/" aria-label="Ventry — на главную"><svg class="brand-logo" width="40" height="40" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#ventry-brand-logo"/></svg><span>Ventry</span></a>
-    <nav class="rail-links" aria-label="Основная навигация">
-      <a href="/">Главная</a>
-      <a href="/about/">О Ventry</a>
-      <a href="/approach/">Подход</a>
-      <a href="/projects/">Проекты</a>
-      <a href="/contact/" aria-current="page">Контакты</a>
-    </nav>
-    <a class="header-mail" href="mailto:ventrybusinesswork@gmail.com">Написать нам <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 12 4M6 4h6v6"/></svg></a>
-  </header>
+  <!-- HEADER:END -->
   <main class="frames" id="main" tabindex="-1">
     <section class="frame reach" id="contact" aria-labelledby="contact-title" tabindex="-1">
       <div class="contact-inner">
         <div>
           <h1 id="contact-title">Контакты</h1>
-          <p class="contact-description">По вопросам работы Ventry и сотрудничества.</p>
+          <p class="contact-description">По вопросам работы Ventry и сотрудничества. <a class="body-link" href="/support/">Центр поддержки</a> поможет найти инструкции и ответы на вопросы.</p>
         </div>
         <div>
           <div class="reach-email-actions">
             <a class="reach-email" href="mailto:ventrybusinesswork@gmail.com"><span>ventrybusinesswork<wbr>@gmail.com</span><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 12 4M6 4h6v6"/></svg></a>
-            <button class="copy-email" type="button" data-copy-email hidden aria-describedby="copy-email-status" aria-label="Скопировать email Ventry">
+            <button class="copy-email" type="button" data-copy-email hidden aria-describedby="copy-email-status" aria-label="Копировать email Ventry">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
               <span>Копировать</span>
             </button>
@@ -71,23 +68,84 @@
           <p class="copy-status" id="copy-email-status" role="status" aria-live="polite" aria-atomic="true"></p>
         </div>
       </div>
-      <div class="contact-topics">
-          <h2>С чем обращаетесь?</h2>
-          <p>Выберите тему — откроется почтовое приложение с готовым заголовком. Ventry не отправляет письмо автоматически.</p>
+      <div class="contact-topics contact-workspace">
+          <section class="request-composer" id="request" aria-labelledby="request-title">
+            <p class="contact-kicker">Подготовка письма</p><h2 id="request-title">Подготовить обращение</h2>
+            <p>Составьте письмо и откройте его в почте или скопируйте. Сайт не отправляет и не сохраняет черновик.</p>
+            <div id="request-controls" hidden>
+              <label for="request-topic">Тема письма</label>
+              <select id="request-topic">
+                <option value="raschet">Получение «Расчёта»</option>
+                <option value="support">Вопрос или ошибка</option>
+                <option value="partner">Сотрудничество</option>
+              </select>
+              <p class="request-hint" id="request-hint">Напишите, для каких задач нужен «Расчёт», и что хотите уточнить об Android-версии.</p>
+              <div id="request-purpose-group" hidden>
+                <label for="request-purpose">Что хотите уточнить?</label>
+                <select id="request-purpose" autocomplete="off">
+                  <option value="">Не выбрано (необязательно)</option>
+                  <option value="first">Получение приложения впервые</option>
+                  <option value="update">Обновление установленного приложения</option>
+                  <option value="compatibility">Совместимость с устройством</option>
+                  <option value="terms">Условия получения и использования</option>
+                </select>
+                <p class="request-hint">Запрос не является покупкой. Сборка и условия уточняются в ответе Ventry. <a class="body-link" href="/docs/#get-app">Порядок получения</a>.</p>
+              </div>
+              <label for="request-message">Сообщение</label>
+              <textarea id="request-message" rows="5" maxlength="800" aria-describedby="request-hint request-limit" autocomplete="off"></textarea>
+              <p id="request-limit" class="request-limit">0 / 800 символов</p>
+              <fieldset class="request-context" id="request-context">
+                <legend>Устройство и версия (необязательно)</legend>
+                <div class="request-context-grid">
+                  <div><label for="request-device">Модель телефона</label><input id="request-device" type="text" maxlength="80" autocomplete="off" placeholder="Например, Galaxy A57"></div>
+                  <div><label for="request-android">Версия Android</label><input id="request-android" type="text" maxlength="24" autocomplete="off" placeholder="Например, 15"></div>
+                  <div><label for="request-version">Версия приложения</label><input id="request-version" type="text" maxlength="64" autocomplete="off" placeholder="Если установлено"></div>
+                </div>
+                <p>Указывайте только модель и версию. Не вводите IMEI, серийный номер, данные клиентов или пароли.</p>
+              </fieldset>
+              <div class="request-actions">
+                <a class="hero-primary" id="request-mail" href="mailto:ventrybusinesswork@gmail.com">Открыть в почте <span aria-hidden="true">↗</span></a>
+                <button class="hero-secondary" type="button" id="request-copy">Скопировать письмо</button>
+              </div>
+              <button type="button" class="request-preview" id="request-preview">Показать текст письма</button>
+              <p role="status" id="request-status" class="copy-status"></p>
+              <div id="request-fallback" hidden>
+                <label for="request-text">Текст письма для ручного копирования</label>
+                <textarea id="request-text" rows="5" readonly></textarea>
+              </div>
+            </div>
+            <noscript><p>Для подготовки черновика включите JavaScript. Ниже доступны обычные ссылки на почту с готовыми темами.</p></noscript>
+          </section>
+          <div class="contact-route-list">
+          <p class="contact-kicker">Быстрые ссылки</p><h2>Готовые темы</h2>
+          <p>Можно сразу открыть письмо с готовой темой.</p>
           <ul>
-            <li><a href="mailto:ventrybusinesswork@gmail.com?subject=%D0%A0%D0%B0%D1%81%D1%87%D1%91%D1%82%3A%20%D0%B2%D0%BE%D0%BF%D1%80%D0%BE%D1%81%20%D0%BE%20%D0%BF%D1%80%D0%BE%D0%B4%D1%83%D0%BA%D1%82%D0%B5">Вопрос о «Расчёте»<span aria-hidden="true">↗</span></a></li>
+            <li><a href="mailto:ventrybusinesswork@gmail.com?subject=%D0%A0%D0%B0%D1%81%D1%87%D1%91%D1%82%3A%20%D0%BF%D0%BE%D0%BB%D1%83%D1%87%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D1%8F%20%D0%B8%20%D0%B2%D0%BE%D0%BF%D1%80%D0%BE%D1%81%D1%8B">Получение «Расчёта»<span aria-hidden="true">↗</span></a></li>
             <li><a href="mailto:ventrybusinesswork@gmail.com?subject=Ventry%3A%20%D1%81%D0%BE%D0%BE%D0%B1%D1%89%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BE%D0%B1%20%D0%BE%D1%88%D0%B8%D0%B1%D0%BA%D0%B5">Сообщить об ошибке<span aria-hidden="true">↗</span></a></li>
             <li><a href="mailto:ventrybusinesswork@gmail.com?subject=Ventry%3A%20%D1%81%D0%BE%D1%82%D1%80%D1%83%D0%B4%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D1%82%D0%B2%D0%BE">Предложить сотрудничество<span aria-hidden="true">↗</span></a></li>
           </ul>
-          <p class="contact-privacy">Не отправляйте пароли, данные клиентов или резервные копии. <a href="/privacy/">Политика персональных данных</a>.</p>
+          <p class="contact-help-link"><a href="/docs/#get-app">Порядок получения приложения ↗</a></p>
+          <p class="contact-help-link"><a href="/support/#support-faq">Найти ответ в базе знаний ↗</a></p>
+          </div>
+          <p class="contact-privacy contact-workspace-note">Не отправляйте пароли, данные клиентов или резервные копии. <a href="/privacy/">Политика персональных данных</a>.</p>
         </div>
     </section>
-
-    <footer class="site-footer reach-footer">
-        <a class="foot-identity" href="/" aria-label="Ventry — на главную"><svg class="brand-logo" width="30" height="30" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#ventry-brand-logo"/></svg><span>Ventry</span></a>
-        <nav aria-label="Правовая информация"><a href="/legal/">Правовая информация</a><a href="/privacy/">Персональные данные</a><a href="mailto:ventrybusinesswork@gmail.com">Связаться</a></nav>
-        <span>© <span id="year">2026</span> Ventry</span>
-      </footer>
   </main>
+  <!-- FOOTER:START -->
+  <footer class="site-footer ventry-footer" itemscope itemtype="https://schema.org/Organization" itemid="https://ventrylab.top/#organization">
+    <meta itemprop="logo" content="https://ventrylab.top/images/ventry-mark.webp">
+    <div class="ventry-footer-grid">
+      <div class="ventry-footer-identity">
+        <a class="ventry-footer-brand" itemprop="url" href="/" aria-label="Ventry — на главную"><img src="/images/ventry-mark.webp" width="34" height="34" alt="" loading="lazy" decoding="async"><span itemprop="name">Ventry</span></a>
+        <p>Цифровые инструменты для малого бизнеса.</p>
+        <a class="ventry-footer-email" itemprop="email" href="mailto:ventrybusinesswork@gmail.com">Написать нам ↗</a>
+      </div>
+      <nav class="ventry-footer-group" aria-label="Продукты"><h2>Продукты</h2><a href="/projects/">Все продукты</a><a href="/projects/raschet/">Расчёт</a><a href="/raschet/?demo=1">Интерактивное демо</a><a href="/releases/">Версии и обновления</a></nav>
+      <nav class="ventry-footer-group" aria-label="Помощь"><h2>Помощь</h2><a href="/explore/">Поиск по сайту</a><a href="/docs/">Документация</a><a href="/support/">Поддержка</a><a href="/status/">Доступность сервисов</a></nav>
+      <nav class="ventry-footer-group" aria-label="Компания"><h2>Компания</h2><a href="/about/">О Ventry</a><a href="/approach/">Наш подход</a><a href="/contact/" aria-current="page">Контакты</a><a href="/legal/">Правовая информация</a><a href="/privacy/">Персональные данные</a></nav>
+    </div>
+    <div class="ventry-footer-bottom"><span>© <span id="year">2026</span> Ventry</span><a href="#main">К началу содержимого ↑</a></div>
+  </footer>
+  <!-- FOOTER:END -->
 </body>
 </html>

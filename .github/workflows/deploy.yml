@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'frontend/**'
       - 'deploy/**'
       - 'compose.yaml'
       - 'tools/**'
@@ -40,10 +41,15 @@ jobs:
             --env GIT_CONFIG_KEY_0=safe.directory \
             --env GIT_CONFIG_VALUE_0=/repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
-            git --no-banner --redact=100 --log-opts="--all" /repo
+            git --no-banner --verbose --redact=100 --gitleaks-ignore-path=/repo/.gitleaksignore --log-opts="--all" /repo
       - name: Проверить JS и файлы сайта
         run: |
           set -eu
+          python3 tools/build-frontend.py --check
+          node --check site/raschet/demo-export.js
+          node --check site/raschet/legacy-export.js
+          node --check site/raschet/statistics-view.js
+          node --test tests/frontend-architecture.cjs tests/raschet-export.mjs
           node --check site/app.js
           node --check site/company-nav.js
           node --check site/raschet/app.js
@@ -56,6 +62,12 @@ jobs:
           node --test tests/raschet-backup-encryption.mjs
           node --test tests/raschet-deadlines.mjs
           python3 tools/verify-site.py
+          python3 tools/build-navigation.py --check
+          python3 tools/verify-performance.py
+          python3 tools/sync-releases.py --check
+          python3 tools/build-catalog.py --check
+          python3 -m unittest discover -s tests -p test_catalog.py
+          python3 -m unittest discover -s tests -p test_release_sync.py
           python3 tools/verify-security.py
           test -s site/index.html
           test -s site/styles.css
@@ -91,6 +103,8 @@ jobs:
         run: docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" ventry-caddy:patched-test caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Протестировать CSP и закрытые маршруты работающего Caddy
         run: bash tests/security-http.sh
+      - name: Проверить публичный контур лицензирования без production
+        run: bash tests/license-ingress-http.sh
       - name: Передать проверенную сборку Caddy для деплоя
         uses: actions/upload-artifact@v4
         with:
@@ -174,7 +188,7 @@ jobs:
             curl --fail --silent --show-error --max-time 15 --output "$RUNNER_TEMP/ventry-asset" "$url/$path"
             cmp "$file" "$RUNNER_TEMP/ventry-asset"
           done < <(find site -type f ! -name index.html ! -name version.json | sort)
-          for page in about approach projects contact projects/raschet raschet legal privacy; do
+          for page in about approach projects contact projects/raschet raschet legal privacy releases docs support status explore; do
             curl --fail --silent --show-error --max-time 15 --output "$RUNNER_TEMP/ventry-page.html" "$url/$page/"
             cmp "site/$page/index.html" "$RUNNER_TEMP/ventry-page.html"
           done
@@ -183,3 +197,25 @@ jobs:
           # Preserve the temporary HTTPS hostname while publishing new canonical URLs.
           curl --fail --silent --show-error --max-time 15 "$legacy/healthz" | grep -Fx 'ok'
           test "$(curl --silent --show-error -o /dev/null -w '%{http_code}' "$url/__ventry_not_found__")" = 404
+      - name: Проверить публичный HTTPS лицензирования
+        run: |
+          set -euo pipefail
+          url='https://license.ventrylab.top'
+          # Invalid synthetic activation never mutates customer data. Require backend JSON,
+          # not a generic proxy 404; normal TLS verification remains enabled.
+          ready=0
+          for i in $(seq 1 30); do
+            if code="$(curl -sS --max-time 8 -o "$RUNNER_TEMP/license-denial.json" -w '%{http_code}' -H 'Content-Type: application/json' --data '{"installation_id":"00000000-0000-0000-0000-000000000001","product":"raschet"}' "$url/api/v1/entitlement")" &&
+              test "$code" = 404 &&
+              python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["error"]=="activation_unavailable"' "$RUNNER_TEMP/license-denial.json"; then
+              ready=1; break
+            fi
+            sleep 4
+          done
+          test "$ready" = 1
+          for path in / /download /api/v1/download /api/v1/session /api/v1/projects /api/v1/customers/x /api/v1/backups/list /api/v1/backups/1/read /api/v1/backups/1/put; do
+            for method in GET POST; do
+              test "$(curl -sS --max-time 10 -X "$method" -o /dev/null -w '%{http_code}' "$url$path")" = 404
+            done
+          done
+          echo LICENSE_PUBLIC_HTTPS_OK
