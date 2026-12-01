@@ -517,7 +517,7 @@ try:
         capture(f"design-{width}-demo-entry-field.png")
         driver.switch_to.active_element.send_keys(Keys.ESCAPE)
         wait.until(lambda _: not js("return document.querySelector('#entry-dialog').open"))
-        for view,selector in (("history","#history-form select"),("statistics","#stats-period"),("collections","#collection-mode")):
+        for view,selector in (("history","#history-client"),("statistics","#stats-period"),("collections","#collection-mode")):
             driver.get(BASE+"/raschet/?demo=1#"+view)
             wait.until(lambda _: js("return !document.querySelector('#view-"+view+"').hidden"))
             field=driver.find_element(By.CSS_SELECTOR,selector)
