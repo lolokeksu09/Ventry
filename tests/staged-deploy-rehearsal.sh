@@ -70,7 +70,12 @@ sha_a="$(printf 'a%.0s' {1..40})"
 sha_b="$(printf 'b%.0s' {1..40})"
 sha_c="$(printf 'c%.0s' {1..40})"
 fixture "$root" "$sha_a" ok
-docker compose --project-name ventry --project-directory "$root" -f "$root/compose.yaml" up -d --build web
+# Build exactly as the primary CI validation does, not through Compose Bake.
+docker version --format '{{.Server.Version}}'
+docker buildx version
+docker build --pull -t ventry-web:rehearsal-baseline -f "$root/deploy/Dockerfile" "$root"
+printf 'services:\n  web:\n    image: ventry-web:rehearsal-baseline\n' > "$tmp/baseline-image.yaml"
+docker compose --project-name ventry --project-directory "$root" -f "$root/compose.yaml" -f "$tmp/baseline-image.yaml" up -d --no-build --pull never web
 container="$(docker ps -q --filter label=com.docker.compose.project=ventry --filter label=com.docker.compose.service=web)"
 for i in {1..30}; do
   if docker cp "$container:/data/caddy/pki/authorities/local/root.crt" "$tmp/root.crt" 2>/dev/null; then break; fi

@@ -45,7 +45,8 @@ jobs:
       - name: Проверить JS и файлы сайта
         run: |
           set -eu
-          bash -n deploy/ventry-github-status tests/staged-deploy-rehearsal.sh
+          bash -n deploy/ventry-github-status
+          bash -n tests/staged-deploy-rehearsal.sh
           python3 tests/deploy-package.py
           python3 tools/build-frontend.py --check
           node --check site/raschet/demo-export.js

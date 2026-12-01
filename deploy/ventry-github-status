@@ -155,7 +155,19 @@ PY
     image="ventry-web:release-${candidate##*/}"
     printf 'services:\n  web:\n    image: %s\n' "$image" > "$candidate/image.yaml"
     compose_at "$candidate" "$candidate/image.yaml" config --quiet
-    compose_at "$candidate" "$candidate/image.yaml" build --pull web
+    # Use the same explicit Dockerfile build as the validated CI image.
+    # Compose remains responsible for activation with the pinned image and runtime restrictions.
+    compose_at "$candidate" "$candidate/image.yaml" config --format json | python3 -c '
+import json, pathlib, sys
+web = json.load(sys.stdin)["services"]["web"]
+build = web["build"]
+assert isinstance(build, dict)
+assert pathlib.Path(build["context"]).resolve() == pathlib.Path(sys.argv[1]).resolve()
+assert build.get("dockerfile", "Dockerfile") == "deploy/Dockerfile"
+assert web["image"] == sys.argv[2]
+assert not (set(build) - {"context", "dockerfile"}), "Unexpected build options"
+' "$candidate" "$image"
+    docker build --pull -t "$image" -f "$candidate/deploy/Dockerfile" "$candidate"
     docker run --rm -v "$candidate/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
     # Record recovery information before switching; an interrupted process must
