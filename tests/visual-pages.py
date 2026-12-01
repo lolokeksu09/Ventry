@@ -479,14 +479,25 @@ try:
             assert min(size["h"],reset["h"]) >= 44 and abs(size["y"]-reset["y"]) <= 1, (width,header_geometry)
         capture(f"design-{width}-demo.png")
         if width in (390,1440):
-            selected=driver.find_element(By.CSS_SELECTOR,'#week-grid .week-day[aria-pressed="true"]')
+            # Always use Tuesday of a completed week. Today's week may start with
+            # the selected Monday and contain only disabled future dates.
+            click_visible("calendar-prev")
+            week=driver.find_elements(By.CSS_SELECTOR,"#week-grid .week-day")
+            assert len(week)==7 and all(day.is_enabled() for day in week)
+            preceding_day=week[0].get_attribute("data-day")
+            selected_day=week[1].get_attribute("data-day")
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",week[1])
+            wait.until(lambda _: driver.execute_script("const e=arguments[0],r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))",week[1]))
+            week[1].click()
+            selected=driver.find_element(By.CSS_SELECTOR,f'#week-grid .week-day[data-day="{selected_day}"][aria-pressed="true"]')
             assert selected.is_enabled()
+            assert driver.execute_script("return document.activeElement===arguments[0]",selected)
             assert driver.execute_script("return getComputedStyle(arguments[0]).transitionDuration.split(',').every(t=>parseFloat(t)===0)",selected), (width,"reduced motion must not create transitions")
-            # Use genuine Tab traversal, not a programmatic focus-visible heuristic.
-            for _ in range(100):
-                if driver.execute_script("return document.activeElement===arguments[0]",selected):
-                    break
-                ActionChains(driver).send_keys(Keys.TAB).perform()
+            # Real reverse/forward keyboard traversal through the enabled Monday.
+            ActionChains(driver).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
+            wait.until(lambda _: js("return document.activeElement.dataset.day") == preceding_day)
+            ActionChains(driver).send_keys(Keys.TAB).perform()
+            wait.until(lambda _: driver.execute_script("return document.activeElement===arguments[0]",selected))
             signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
               return {active:document.activeElement===e,visible:e.matches(':focus-visible'),style:c.outlineStyle,width:c.outlineWidth,color:c.outlineColor,offset:c.outlineOffset}""",selected)
             expected_focus = {"active":True,"visible":True,"style":"solid","width":"3px","color":"rgb(227, 213, 189)","offset":"3px"}
@@ -507,6 +518,7 @@ try:
             # Chromium can retain a computed outline-width even when outline-style is none.
             # The rendering contract is no visible outline, preserved selection, and actual focus departure.
             assert not blur_signature["active"] and not blur_signature["focused"] and (blur_signature["style"]=="none" or blur_signature["width"]=="0px") and blur_signature["pressed"]=="true", (width,"selected date blur",blur_signature)
+            assert js("return document.activeElement.dataset.day") == preceding_day
             assert js("""const e=document.activeElement,c=getComputedStyle(e);return e.matches('#week-grid .calendar-day:focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='3px'&&c.outlineColor==='rgb(227, 213, 189)'"""), (width,"adjacent date keyboard focus")
             # Programmatic restoration after changing dates also remains visible.
             driver.execute_script("arguments[0].focus()",selected)
