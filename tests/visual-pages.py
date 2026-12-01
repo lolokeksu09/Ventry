@@ -374,7 +374,7 @@ try:
                 const c=getComputedStyle(e),r=e.getBoundingClientRect();
                 return {bg:c.backgroundColor,color:c.color,radius:c.borderRadius,minHeight:c.minHeight,font:c.fontFamily,size:c.fontSize,weight:c.fontWeight,line:c.lineHeight,h:Math.round(r.height)};
               }),
-              fields:[...document.querySelectorAll('.knowledge-search-row input,#request-topic,#request-device')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
+              fields:[...document.querySelectorAll('.knowledge-search-row input,#request-topic,#request-purpose,#request-device,#request-android,#request-version')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
                 const c=getComputedStyle(e);return {bg:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,minHeight:c.minHeight,size:c.fontSize};
               })
             }""")
@@ -384,10 +384,14 @@ try:
                 if primary_baseline is None:
                     primary_baseline = item
                 assert item == primary_baseline, (width,route,item,primary_baseline)
+                assert item == {"bg":"rgb(241, 240, 232)","color":"rgb(20, 51, 35)","radius":"6px","minHeight":"46px","font":'"Golos Text", system-ui, sans-serif',"size":"14px","weight":"600","line":"19.6px"}, (width,route,item,"accepted V-11 primary baseline")
             for item in signature_controls["fields"]:
                 if field_baseline is None:
                     field_baseline = item
                 assert item == field_baseline, (width,route,item,field_baseline)
+                assert item == {"bg":"rgb(5, 9, 7)","color":"rgb(238, 242, 233)","border":"rgb(85, 118, 98)","radius":"6px","minHeight":"48px","size":"16px"}, (width,route,item,"accepted V-11 field baseline")
+            if route == "/contact/":
+                assert js("""const e=document.querySelector('#request-message'),c=getComputedStyle(e);return c.backgroundColor==='rgb(5, 9, 7)'&&c.color==='rgb(238, 242, 233)'&&c.borderRadius==='6px'&&c.fontSize==='16px'&&parseFloat(c.minHeight)>=112""")
             design_signatures[route] = signature_controls
             if width <= 930:
                 driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle").click()
@@ -434,6 +438,28 @@ try:
     report["shared_header_cross_page"] = "PASS"
     report["shared_footer_and_skip_cross_page"] = "PASS"
 
+    # Test real computed hover/focus states, not token names or screenshots alone.
+    for width,height in ((390,844),(1440,900)):
+        for route,selector in (("/",".hero-primary"),("/projects/raschet/",".primary-button"),("/contact/","#request-mail")):
+            load(route,width,height)
+            action=driver.find_element(By.CSS_SELECTOR,selector)
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",action)
+            point=driver.execute_script("const r=arguments[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}",action)
+            if width > 800:
+                driver.execute_cdp_cmd("Input.dispatchMouseEvent",{"type":"mouseMoved",**point})
+                assert driver.execute_script("return getComputedStyle(arguments[0]).backgroundColor==='rgb(206, 229, 204)'",action), (width,route,"hover paint")
+            driver.execute_cdp_cmd("Input.dispatchMouseEvent",{"type":"mouseMoved","x":0,"y":0})
+            # Tab establishes keyboard modality, then target receives focus without an action.
+            driver.switch_to.active_element.send_keys(Keys.TAB)
+            driver.execute_script("arguments[0].focus()",action)
+            assert driver.execute_script("const c=getComputedStyle(arguments[0]);return arguments[0].matches(':focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='2px'&&c.outlineColor==='rgb(197, 225, 162)'",action), (width,route,"keyboard focus")
+        load("/contact/",width,height)
+        field=driver.find_element(By.ID,"request-message")
+        driver.execute_script("arguments[0].focus()",field)
+        assert driver.execute_script("const c=getComputedStyle(arguments[0]);return c.outlineWidth==='2px'&&c.outlineStyle==='solid'&&c.outlineOffset==='2px'",field), (width,"textarea focus")
+        capture(f"design-{width}-contact-focus.png")
+    report["shared_control_states"] = "PASS"
+
     # The demo has its own app visual language but shares touch/focus contracts.
     for width,height in ((320,760),(360,800),(390,844),(430,900),(768,1000),(900,600),(1024,768),(1440,900),(1920,1080)):
         driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":width<800})
@@ -451,7 +477,14 @@ try:
             assert max(date["bottom"],badge["bottom"]) <= min(size["y"],reset["y"])+1, (width,header_geometry)
             assert min(size["h"],reset["h"]) >= 44 and abs(size["y"]-reset["y"]) <= 1, (width,header_geometry)
         capture(f"design-{width}-demo.png")
+        if width in (390,1440):
+            selected=driver.find_element(By.CSS_SELECTOR,'#week-grid .week-day[aria-pressed="true"]')
+            driver.switch_to.active_element.send_keys(Keys.TAB)
+            driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});arguments[0].focus()",selected)
+            assert driver.execute_script("const c=getComputedStyle(arguments[0]);return arguments[0].matches(':focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='3px'&&c.outlineColor==='rgb(227, 213, 189)'",selected), (width,"selected date lost keyboard focus")
+            capture(f"design-{width}-demo-selected-date-focus.png")
     report["demo_header_geometry"] = "PASS"
+    report["demo_selected_date_focus"] = "PASS"
 
     load("/", 390, 844)
     menu = driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle")
@@ -497,12 +530,14 @@ try:
     load("/contact/?topic=support&issue=update&message=SECRET#request",390,844)
     assert "Точный текст ошибки" in js("return document.querySelector('#request-message').value")
     assert "SECRET" not in js("return document.querySelector('#request-message').value")
+    assert js("return document.querySelector('#request-preview').getAttribute('aria-expanded')==='false'")
     click_visible("request-preview")
-    assert js("return !document.querySelector('#request-fallback').hidden")
+    assert js("return !document.querySelector('#request-fallback').hidden && document.querySelector('#request-preview').getAttribute('aria-expanded')==='true'")
     assert "Точный текст ошибки" in js("return document.querySelector('#request-text').value")
     js("const m=document.querySelector('#request-message');m.value='Проверка';m.dispatchEvent(new Event('input'))")
     assert js("return document.querySelector('#request-fallback').hidden")
     assert js("return document.querySelector('#request-text').value")==""
+    assert js("return document.querySelector('#request-preview').getAttribute('aria-expanded')==='false'")
     report["diagnostic_template_and_preview"]="PASS"
     # Optional device information is included only for product/support drafts.
     load("/contact/?topic=support#request", 390, 844)

@@ -6,7 +6,6 @@ body.product-page,body.document-page{
  display:flex;flex-direction:column
 }
 .product-page main,.document-page main{flex:1}
-.product-page :focus-visible,.document-page :focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
 .product-page .product-hero{margin-top:42px;background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0}
 .product-page .product-copy{padding:clamp(24px,4vw,58px)}
 .product-page .breadcrumbs{font-size:13px;color:#afc2b2;margin-bottom:19px}
@@ -18,13 +17,10 @@ body.product-page,body.document-page{
 .product-page .product-identity h1{margin:0}
 .product-page .product-lead{font-size:clamp(21px,2.2vw,31px);font-weight:500;letter-spacing:-.025em}
 .product-page .product-description{font-size:15px;line-height:1.65;color:#c0cec1;max-width:44ch}
-.product-page .primary-button,.resource-page .primary-button{background:var(--ventry-primary);color:var(--ventry-on-primary);border-radius:var(--ventry-control-radius);min-height:var(--ventry-action-height);font:var(--ventry-action-font)}
-.product-page .primary-button:hover{background:var(--ventry-primary-hover);color:var(--ventry-on-primary)}
 .product-page .quiet-button{color:#d7e7d8;min-height:44px}
 .product-page .quiet-button:hover{color:#fff}
 .product-page .share-status{color:#c4d7c3}
 .product-page .copy-fallback label{color:#cadac8}
-.product-page .copy-fallback input{color:var(--ventry-text);background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);padding:11px;border-radius:var(--ventry-control-radius);min-height:var(--ventry-field-height)}
 .product-page .ledger-stage{background:var(--ventry-forest);padding:clamp(24px,3.6vw,56px)}
 .product-page .product-scope,.product-page .product-faq{margin-top:clamp(38px,5vw,70px)}
 .product-page .product-scope h2,.product-page .product-faq h2{font-family:var(--ventry-display);font-size:clamp(31px,3.4vw,48px);font-weight:400;letter-spacing:-.035em}
@@ -131,7 +127,7 @@ body.product-page,body.document-page{
 .product-page .screen-dialog figure{display:grid;justify-items:center;gap:12px;margin:0;max-height:90svh}
 .product-page .screen-dialog img{display:block;width:auto;max-width:100%;height:auto;max-height:82svh;object-fit:contain;border-radius:8px}
 .product-page .screen-dialog figcaption{max-width:52ch;padding:0 48px 4px;text-align:center;color:#c4d4c5;font-size:13px;line-height:1.5}
-.product-page .screen-dialog :focus-visible{outline:2px solid #c5e1a2;outline-offset:4px}
+.product-page .screen-dialog :focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:4px}
 @media(max-width:800px){
  .product-page .hero-screen-link{width:min(72vw,250px);max-height:540px}
  .product-page .hero-screen{max-height:540px}
@@ -201,7 +197,6 @@ body.product-page,body.document-page{
 .resource-link{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--ventry-text);text-decoration:underline;text-underline-offset:4px;font-size:14px;font-weight:600;margin-top:8px}
 .resource-link:hover{color:var(--ventry-green)}
 .resource-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:22px}
-.resource-page .primary-button:hover{background:var(--ventry-primary-hover)}
 .resource-route-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 26px;margin-top:24px}
 .resource-route-grid article{min-width:0;padding:16px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:flex-start}
 .resource-route-grid article>p:not(.resource-kicker){flex:1}
@@ -246,7 +241,7 @@ body.product-page,body.document-page{
 .knowledge-controls{padding:18px 0 20px;margin-top:12px;border-bottom:1px solid var(--line);max-width:900px}
 .knowledge-controls label{font-size:13px;font-weight:600;display:block;margin-bottom:8px}
 .knowledge-search-row{display:flex;gap:8px;align-items:stretch}
-.knowledge-search-row input{min-width:0;flex:1;background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);color:var(--ventry-text);font:inherit;font-size:16px;padding:11px 12px;min-height:var(--ventry-field-height)}
+.knowledge-search-row input{flex:1;padding:11px 12px}
 .knowledge-reset,.knowledge-filters button{background:transparent;color:var(--ventry-muted);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);font:inherit;font-size:13px;min-height:var(--ventry-touch-min);padding:8px 12px;cursor:pointer}
 .knowledge-filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .knowledge-filters button[aria-pressed="true"]{background:var(--ventry-primary);color:var(--ventry-on-primary);border-color:var(--ventry-primary)}
@@ -268,7 +263,7 @@ body.product-page,body.document-page{
 /* Same visual system, honest status labels and compact diagnostic rows. */
 .availability-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px 24px;flex-wrap:wrap}
 .availability-heading>div{min-width:0}
-.availability-heading button{font:600 14px/1.4 var(--ventry-sans);cursor:pointer}
+.availability-heading button{cursor:pointer}
 .availability-list{margin-top:24px;border-top:1px solid var(--ventry-line);max-width:900px}
 .availability-list>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 16px;padding:18px 0;border-bottom:1px solid var(--ventry-line)}
 .availability-list dt{font-size:17px;font-weight:600;line-height:1.4}
