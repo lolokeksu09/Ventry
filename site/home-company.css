@@ -5,7 +5,6 @@ body{margin:0;background:var(--black);color:var(--ink);font:400 16px/1.55 var(--
 h1,h2,h3,p{margin:0}h1,h2,h3{font-weight:500;line-height:1.12;letter-spacing:-.035em}
 a{color:inherit;text-decoration:none}img,svg{display:block;max-width:100%}
 button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
-:is(a,button,summary):focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
 ::selection{background:#a4d6a9;color:#091a11}
 .brand-sprite{position:absolute;overflow:hidden;pointer-events:none}
 .brand-logo{width:37px;height:37px;flex:0 0 auto}
@@ -21,11 +20,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 .opening-statement{max-width:24ch;font-family:var(--ventry-display);font-size:clamp(25px,2.9vw,43px);line-height:1.19;margin-top:24px;letter-spacing:-.025em}
 .opening-description{color:#bacbc0;font-size:15px;max-width:43ch;margin-top:19px}
 .opening-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:29px}
-.opening-actions a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:28px;padding:10px 18px;font-size:14px;font-weight:600;border-radius:5px;white-space:nowrap}
-.hero-primary{background:var(--ventry-primary);color:var(--ventry-on-primary);border:1px solid transparent}
-.hero-primary:hover{background:var(--ventry-primary-hover)}
-.hero-secondary{border:1px solid var(--ventry-control-border);color:var(--ventry-text)}
-.hero-secondary:hover{background:var(--ventry-control-hover)}
+.opening-actions a{display:inline-flex;align-items:center;justify-content:center;gap:28px;padding:10px 18px;white-space:nowrap}
 .identity-object{position:absolute;pointer-events:none;right:max(var(--gutter),calc((100% - var(--ventry-content-width))/2));top:12%;width:36%;height:76%;max-width:440px;overflow:hidden;z-index:0;border-left:1px solid var(--line);display:grid;place-items:center;background:#0a1710}
 .identity-construction{width:clamp(130px,18vw,260px);height:auto;aspect-ratio:1;fill:#b5d9ae;opacity:1}
 .company,.method,.work,.reach{width:min(var(--ventry-content-width),calc(100% - 2 * var(--gutter)));margin-inline:auto}
@@ -47,7 +42,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 .work-detail strong{display:block;font-family:var(--ventry-display);font-size:32px;letter-spacing:-.025em;font-weight:400;line-height:1.17;margin-top:2px}
 .work-detail p{font-size:14px;color:#b5c5b8;margin-top:5px;line-height:1.48}
 .work-actions{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:14px}
-.work-actions a{display:inline-flex;align-items:center;min-height:44px;padding:7px 12px;border-radius:5px;font-size:13px;font-weight:600}
+.work-actions a{display:inline-flex;align-items:center;padding:7px 12px}
 .reach{padding-block:clamp(27px,4.8vw,64px)}
 .contact-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(20px,6vw,90px)}
 .reach h2{font-family:var(--ventry-display);font-size:clamp(33px,3.8vw,54px);letter-spacing:-.03em;font-weight:400}
@@ -57,9 +52,8 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 .reach-email>span:first-child{min-width:0}
 .reach-email>svg{flex:0 0 auto;color:#d1e2d3}
 .reach-email:hover{color:#e0efb4}
-.copy-email{background:none;border:1px solid #658b6a;border-radius:5px;cursor:pointer;display:flex;align-items:center;gap:8px;color:#e9f2e6;font-size:13px;padding:10px 11px;min-height:44px;white-space:nowrap}
+.copy-email{background:none;cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--ventry-text);font-size:13px;padding:10px 11px;white-space:nowrap}
 .copy-email[hidden]{display:none}
-.copy-email:hover{background:#1b4329}
 .copy-email:disabled{opacity:.6;cursor:wait}
 .copy-status{color:#d9eacb;font-size:12px;min-height:18px;margin-top:7px}
 @media(max-width:930px){
@@ -76,7 +70,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
  .opening-statement{font-size:clamp(23px,6.1vw,30px);margin-top:13px;max-width:17ch;line-height:1.16}
  .opening-description{font-size:14px;max-width:31ch;margin-top:11px;line-height:1.55}
  .opening-actions{margin-top:17px;gap:9px}
- .opening-actions a{font-size:13px;min-height:46px;padding:10px 14px;gap:18px}
+ .opening-actions a{padding:10px 14px;gap:18px}
  .identity-object{display:none}
  .company-main,.method-grid,.contact-inner{grid-template-columns:1fr}
  .method-grid{gap:18px}
@@ -93,7 +87,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
  .contact-description{font-size:13px;margin-top:8px}
  .reach-email-actions{gap:9px}
  .reach-email{font-size:14px;line-height:1.5}
- .copy-email{padding:10px;min-height:44px}
+ .copy-email{padding:10px}
  .copy-email span{display:none}
 }
 @media(max-width:360px){
@@ -188,7 +182,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 .about-details article>p:not(.about-kicker){margin-top:12px;color:#b7c5bb;font-size:14px;line-height:1.7;max-width:54ch}
 .about-details .body-link{display:inline-flex;align-items:center;gap:8px;margin-top:14px;min-height:44px;color:#d5e7d3;text-decoration:underline;text-underline-offset:4px}
 .about-actions,.method-next{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:26px}
-.about-actions a,.method-next a{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:45px;padding:10px 16px;border-radius:5px;font-size:14px;font-weight:600}
+.about-actions a,.method-next a{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:10px 16px}
 .method-next>p{flex-basis:100%;color:#b7c5bb;font-size:14px;margin-bottom:2px}
 @media(max-width:620px){
  .about-details{grid-template-columns:1fr;gap:22px;margin-top:26px;padding-top:20px}
@@ -199,19 +193,16 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 
 
 /* Private, local-only email composition and clear touch targets. */
-.request-composer{margin-top:32px;padding:24px;border:1px solid var(--line);border-radius:var(--ventry-control-radius);background:var(--ventry-surface);scroll-margin-top:12px}
+.request-composer{margin-top:32px;padding:24px;scroll-margin-top:12px}
 .request-composer h2{margin-bottom:4px}
 .request-composer label{display:block;color:var(--ink);font-weight:600;font-size:14px;margin:18px 0 7px}
-.request-composer select,.request-composer textarea{display:block;width:100%;min-width:0;background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);color:var(--ink);font:inherit;font-size:16px;padding:12px}
-.request-composer select{min-height:var(--ventry-field-height)}
+.request-composer select,.request-composer textarea{display:block;width:100%;padding:12px}
 .request-composer textarea{resize:vertical;min-height:112px}
-.request-composer :is(select,textarea):focus-visible{outline:2px solid var(--ventry-focus);outline-offset:2px}
 .request-composer .request-hint{margin-top:8px;font-size:13px}
 .request-composer .request-limit{margin-top:6px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
 .request-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-.request-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 15px;border-radius:5px;font:600 14px/1.4 var(--ventry-sans);text-align:center;cursor:pointer}
+.request-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;text-align:center;cursor:pointer}
 .request-actions button{background:transparent}
-.request-actions button:hover{background:#14271c}
 .request-actions button:disabled{opacity:.65;cursor:wait}
 #request-controls[hidden],#request-fallback[hidden]{display:none}
 @media(max-width:620px){.request-composer{padding:16px}.request-actions>*{width:100%}}
@@ -240,8 +231,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 .request-context-grid>div{min-width:0}
 .request-context-grid>div:last-child{grid-column:1/-1}
 .request-context label{margin:0 0 6px;font-size:13px}
-.request-context input{width:100%;min-width:0;background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);color:var(--ink);font:inherit;font-size:16px;min-height:var(--ventry-field-height);padding:10px}
-.request-context input:focus-visible{outline:2px solid var(--ventry-focus);outline-offset:2px}
+.request-context input{width:100%;padding:10px}
 .request-context p{font-size:12px;line-height:1.55}
 .request-context[hidden]{display:none!important}
 @media(max-width:800px){.contact-workspace{grid-template-columns:1fr}.request-context-grid{grid-template-columns:1fr}}
@@ -259,7 +249,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
  .work-detail .work-type{min-height:30px}
  .work-detail .work-lead{margin-top:18px}
  .work-actions{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:16px}
- .work-actions a{padding:9px 8px;white-space:normal;line-height:1.35}
+ .work-actions a{padding:9px 8px;white-space:normal}
  .work-resource-links{gap:0 12px}
  .work-preview{padding-top:12px}
  .work-preview>a{max-width:132px}
@@ -276,10 +266,7 @@ html.ventry-js[data-request-topic="partner"] #request-controls[hidden] #request-
 html.ventry-js .copy-email[hidden]{display:flex;visibility:hidden}
 #request-hint{min-height:3em}
 
-/* Corporate actions: one visual contract, layout remains local to each section. */
-.opening-actions a,.work-actions a,.about-actions a,.method-next a,.request-actions :is(a,button){min-height:var(--ventry-action-height);border-radius:var(--ventry-control-radius);font:var(--ventry-action-font)}
-.copy-email{border-color:var(--ventry-control-border);border-radius:var(--ventry-control-radius);min-height:var(--ventry-touch-min)}
-.copy-email:hover,.request-actions button:hover{background:var(--ventry-control-hover)}
+.request-actions button:hover{background:var(--ventry-control-hover)}
 @media(prefers-reduced-motion:reduce){.ventry-amoled *, .ventry-amoled *::before,.ventry-amoled *::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
 
 .request-preview{background:none;border:0;color:var(--ventry-text);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:8px 0;cursor:pointer}
