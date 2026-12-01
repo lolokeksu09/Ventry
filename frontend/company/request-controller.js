@@ -6,6 +6,7 @@ if (requestControls) {
   const message = document.querySelector('#request-message');
   const hint = document.querySelector('#request-hint');
   const limit = document.querySelector('#request-limit');
+  const template = document.querySelector('#request-template');
   const mail = document.querySelector('#request-mail');
   const copy = document.querySelector('#request-copy');
   const status = document.querySelector('#request-status');
@@ -27,22 +28,34 @@ if (requestControls) {
   const refresh = () => {
     revision += 1;
     const value = draft();
-    hint.textContent = value.guidance;
+    hint.textContent = requestPrompt(topic.value, purpose.value).guidance;
+    template.disabled = Boolean(message.value.trim());
     context.hidden = topic.value === 'partner';
     purposeGroup.hidden = topic.value !== 'raschet';
     limit.textContent = Math.min(message.value.length, 800) + ' / 800 символов';
     mail.href = 'mailto:' + recipient + '?subject=' + encode(value.subject) + '&body=' + encode(value.body);
     status.textContent = '';
     fallback.hidden = true;
+    preview.setAttribute('aria-expanded', 'false');
     manual.value = '';
   };
   topic.addEventListener('change', refresh);
   purpose.addEventListener('change', refresh);
   message.addEventListener('input', refresh);
+  template.addEventListener('click', () => {
+    const next = applyRequestTemplate(message.value, topic.value, purpose.value);
+    if (next === message.value) return;
+    message.value = next;
+    refresh();
+    message.focus();
+    message.setSelectionRange(message.value.length, message.value.length);
+    status.textContent = 'Шаблон добавлен. Дополните его своими сведениями.';
+  });
   [device, android, version].forEach(field => field.addEventListener('input', refresh));
   const revealDraft = value => {
     manual.value=value.text;
     fallback.hidden=false;
+    preview.setAttribute('aria-expanded', 'true');
     manual.focus();
     manual.select();
   };
