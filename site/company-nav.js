@@ -123,11 +123,27 @@ function readRequestRoute(search) {
     ['terms', 'Условия получения и использования']
   ]);
   const recipient = 'ventrybusinesswork@gmail.com';
+  const requestAssistance = new Map([
+    ['raschet:first', ['Опишите, для какого магазина или задачи нужна долговая книга. Модель телефона и Android можно указать ниже.', 'Для какой задачи нужно приложение: \nЧто хочу уточнить: ', '/docs/#get-app', 'Порядок получения приложения']],
+    ['raschet:update', ['Укажите установленную версию и модель телефона. Перед обновлением сделайте внешнюю JSON-копию.', 'Установленная версия: \nЧто хочу уточнить об обновлении: ', '/support/#update-error', 'Помощь при обновлении']],
+    ['raschet:compatibility', ['Укажите модель телефона и версию Android. Совместимость конкретной модели уточняется отдельно.', 'Что хочу уточнить о совместимости: ', '/support/#android-compatibility', 'Системные требования']],
+    ['raschet:terms', ['Опишите интересующий вопрос об условиях доступа. Публичная продажа и автоматическая оплата пока не запущены.', 'Вопрос об условиях получения: ', '/releases/#signed-candidate', 'Статус подписанного кандидата']],
+    ['raschet', ['Напишите, для каких задач нужен «Расчёт», и что хотите уточнить об Android-версии.', 'Для какой задачи нужен «Расчёт»: \nМой вопрос: ', '/docs/#get-app', 'Порядок получения приложения']],
+    ['support', ['Укажите страницу или приложение, что произошло и как повторить проблему. Не указывайте данные клиентов.', 'Что произошло: \nШаги воспроизведения: \nОжидаемый результат: ', '/support/#support-faq', 'Ответы и инструкции']],
+    ['partner', ['Кратко опишите предложение и ожидаемый результат.', 'Предложение: \nОжидаемый результат: ', '/about/', 'О компании Ventry']]
+  ]);
+  function getRequestAssistance(topic, purpose) {
+    const safeTopic = topics.has(topic) ? topic : 'raschet';
+    const key = safeTopic === 'raschet' && purposes.has(purpose) ? safeTopic + ':' + purpose : safeTopic;
+    const [guidance, template, href, label] = requestAssistance.get(key);
+    return {guidance, template, href, label};
+  }
   // URLSearchParams normalizes malformed Unicode; mailto requires percent-encoded spaces.
   const encode = value => new URLSearchParams([['v', value]]).toString().slice(2).replace(/\+/g, '%20');
   function buildRequestDraft(input) {
     const topic = topics.has(input.topic) ? input.topic : 'raschet';
-    const [subject, guidance] = topics.get(topic);
+    const [subject] = topics.get(topic);
+    const {guidance} = getRequestAssistance(topic, input.purpose);
     const clean = (field, max) => field.slice(0, max).replace(/[\r\n\t]+/g, ' ').trim();
     const lines = [];
     if (topic === 'raschet' && purposes.has(input.purpose)) lines.push('Цель обращения: ' + purposes.get(input.purpose));
@@ -162,6 +178,9 @@ if (requestControls) {
   const device = document.querySelector('#request-device');
   const android = document.querySelector('#request-android');
   const version = document.querySelector('#request-version');
+  const help = document.querySelector('#request-help');
+  const template = document.querySelector('#request-template');
+  const templateHint = document.querySelector('#request-template-hint');
   let revision = 0;
   const route=readRequestRoute(location.search);
   topic.value=route.topic;
@@ -171,7 +190,12 @@ if (requestControls) {
   const refresh = () => {
     revision += 1;
     const value = draft();
+    const assistance = getRequestAssistance(topic.value, purpose.value);
     hint.textContent = value.guidance;
+    help.href = assistance.href;
+    help.textContent = assistance.label + ' ↗';
+    template.disabled = message.value.length !== 0;
+    templateHint.textContent = template.disabled ? 'Ваш текст сохранён; шаблон доступен только для пустого сообщения.' : 'Можно начать с готовых вопросов или написать свой текст.';
     context.hidden = topic.value === 'partner';
     purposeGroup.hidden = topic.value !== 'raschet';
     limit.textContent = Math.min(message.value.length, 800) + ' / 800 символов';
@@ -183,6 +207,13 @@ if (requestControls) {
   topic.addEventListener('change', refresh);
   purpose.addEventListener('change', refresh);
   message.addEventListener('input', refresh);
+  template.addEventListener('click', () => {
+    if (message.value.length !== 0) return;
+    message.value = getRequestAssistance(topic.value, purpose.value).template;
+    refresh();
+    message.focus();
+    message.setSelectionRange(message.value.length, message.value.length);
+  });
   [device, android, version].forEach(field => field.addEventListener('input', refresh));
   const revealDraft = value => {
     manual.value=value.text;

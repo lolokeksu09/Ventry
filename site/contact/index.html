@@ -71,7 +71,7 @@
       <div class="contact-topics contact-workspace">
           <section class="request-composer" id="request" aria-labelledby="request-title">
             <p class="contact-kicker">Подготовка письма</p><h2 id="request-title">Подготовить обращение</h2>
-            <p>Составьте письмо и откройте его в почте или скопируйте. Сайт не отправляет и не сохраняет черновик.</p>
+            <p>Выберите тему, добавьте детали и подготовьте письмо. Сайт не отправляет и не сохраняет черновик: отправить его нужно самостоятельно в почтовом приложении.</p>
             <div id="request-controls" hidden>
               <label for="request-topic">Тема письма</label>
               <select id="request-topic">
@@ -91,6 +91,11 @@
                 </select>
                 <p class="request-hint">Запрос не является покупкой. Сборка и условия уточняются в ответе Ventry. <a class="body-link" href="/docs/#get-app">Порядок получения</a>.</p>
               </div>
+              <div class="request-assistance">
+                <a class="body-link" id="request-help" href="/docs/#get-app">Порядок получения приложения ↗</a>
+                <button class="request-preview" id="request-template" type="button" aria-describedby="request-template-hint">Вставить шаблон</button>
+                <p id="request-template-hint">Можно начать с готовых вопросов или написать свой текст.</p>
+              </div>
               <label for="request-message">Сообщение</label>
               <textarea id="request-message" rows="5" maxlength="800" aria-describedby="request-hint request-limit" autocomplete="off"></textarea>
               <p id="request-limit" class="request-limit">0 / 800 символов</p>
@@ -103,6 +108,7 @@
                 </div>
                 <p>Указывайте только модель и версию. Не вводите IMEI, серийный номер, данные клиентов или пароли.</p>
               </fieldset>
+              <p class="request-send-note"><strong>Получатель:</strong> ventrybusinesswork<wbr>@gmail.com. Это черновик, не отправленная заявка.</p>
               <div class="request-actions">
                 <a class="hero-primary" id="request-mail" href="mailto:ventrybusinesswork@gmail.com">Открыть в почте <span aria-hidden="true">↗</span></a>
                 <button class="hero-secondary" type="button" id="request-copy">Скопировать письмо</button>

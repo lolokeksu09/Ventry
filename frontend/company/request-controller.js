@@ -18,6 +18,9 @@ if (requestControls) {
   const device = document.querySelector('#request-device');
   const android = document.querySelector('#request-android');
   const version = document.querySelector('#request-version');
+  const help = document.querySelector('#request-help');
+  const template = document.querySelector('#request-template');
+  const templateHint = document.querySelector('#request-template-hint');
   let revision = 0;
   const route=readRequestRoute(location.search);
   topic.value=route.topic;
@@ -27,7 +30,12 @@ if (requestControls) {
   const refresh = () => {
     revision += 1;
     const value = draft();
+    const assistance = getRequestAssistance(topic.value, purpose.value);
     hint.textContent = value.guidance;
+    help.href = assistance.href;
+    help.textContent = assistance.label + ' ↗';
+    template.disabled = message.value.length !== 0;
+    templateHint.textContent = template.disabled ? 'Ваш текст сохранён; шаблон доступен только для пустого сообщения.' : 'Можно начать с готовых вопросов или написать свой текст.';
     context.hidden = topic.value === 'partner';
     purposeGroup.hidden = topic.value !== 'raschet';
     limit.textContent = Math.min(message.value.length, 800) + ' / 800 символов';
@@ -39,6 +47,13 @@ if (requestControls) {
   topic.addEventListener('change', refresh);
   purpose.addEventListener('change', refresh);
   message.addEventListener('input', refresh);
+  template.addEventListener('click', () => {
+    if (message.value.length !== 0) return;
+    message.value = getRequestAssistance(topic.value, purpose.value).template;
+    refresh();
+    message.focus();
+    message.setSelectionRange(message.value.length, message.value.length);
+  });
   [device, android, version].forEach(field => field.addEventListener('input', refresh));
   const revealDraft = value => {
     manual.value=value.text;

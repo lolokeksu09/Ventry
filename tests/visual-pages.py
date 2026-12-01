@@ -524,6 +524,33 @@ try:
         assert js("return document.querySelector(\'#request-purpose-group\').hidden")
         assert js("""return new URLSearchParams(document.querySelector(\'#request-mail\').getAttribute(\'href\').split(\'?\')[1]).get(\'body\')===\'\'""")
     report["apk_request_purpose"] = "PASS"
+    load("/contact/?topic=raschet&purpose=update#request",390,844)
+    assert js("return document.querySelector('#request-help').hash") == "#update-error"
+    assert js("return !document.querySelector('#request-template').disabled")
+    click_visible("request-template")
+    draft_message = js("return document.querySelector('#request-message').value")
+    assert "обновлении" in draft_message
+    assert js("return document.querySelector('#request-template').disabled")
+    assert js("return document.activeElement.id") == "request-message"
+    js("document.querySelector('#request-purpose').value='compatibility';document.querySelector('#request-purpose').dispatchEvent(new Event('change'))")
+    assert js("return document.querySelector('#request-help').hash") == "#android-compatibility"
+    assert js("return document.querySelector('#request-message').value") == draft_message
+    assert js("return document.querySelector('#request-template').disabled")
+    click_visible("request-preview")
+    assert draft_message.strip() in js("return document.querySelector('#request-text').value").replace("\\r\\n","\\n")
+    assert js("""const u=new URL(document.querySelector('#request-mail').href);return u.protocol==='mailto:'&&u.pathname==='ventrybusinesswork@gmail.com'&&u.searchParams.get('body').includes('Цель обращения: Совместимость с устройством')""")
+    js("const m=document.querySelector('#request-message');m.value='';m.dispatchEvent(new Event('input'))")
+    assert js("return !document.querySelector('#request-template').disabled")
+    click_visible("request-template")
+    assert "совместимости" in js("return document.querySelector('#request-message').value")
+    js("document.querySelector('#request-topic').value='partner';document.querySelector('#request-topic').dispatchEvent(new Event('change'))")
+    assert js("return document.querySelector('#request-help').pathname") == "/about/"
+    assert js("return document.querySelector('#request-template').disabled")
+    assert js("return document.querySelector('#request-context').hidden")
+    assert js("return document.documentElement.scrollWidth <= innerWidth")
+    driver.refresh()
+    assert js("return document.querySelector('#request-message').value") == ""
+    report["contextual_request_assistance"] = "PASS"
 
     load("/docs/",390,844)
     search = driver.find_element(By.ID,"docs-search")
