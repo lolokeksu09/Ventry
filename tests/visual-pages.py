@@ -939,6 +939,11 @@ try:
     assert driver.find_element(By.ID, "book-statistics-entry").is_displayed()
     assert js("return document.documentElement.scrollWidth <= innerWidth")
     capture("ui-390-demo.png")
+    # Populate the statistics projection first so the node identity check
+    # cannot pass merely because both references are null after lazy rendering.
+    click_visible("book-statistics-entry")
+    wait.until(lambda _: js("return document.querySelector('#stats-content').firstElementChild !== null"))
+    click_visible("stats-back")
     js("document.querySelector('[data-view=clients]').click()")
     wait.until(lambda _: driver.find_element(By.ID, "add-client").is_displayed())
     # Search must not rebuild other screens, and the empty state has a reset.
