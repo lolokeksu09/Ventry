@@ -1,4 +1,29 @@
 export const MAX_AMOUNT = 100000000000;
+export const DEMO_LIMITS = Object.freeze({clients:30, entries:100});
+export function localDay(timestamp) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(timestamp)) return timestamp;
+  const d = new Date(timestamp);
+  return [String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
+export function demoCapacity(book) {
+  return {clients:Math.max(0,DEMO_LIMITS.clients-book.clients.length),entries:Math.max(0,DEMO_LIMITS.entries-book.entries.length)};
+}
+export function checkDemoCapacity(book) {
+  if (book.clients.length > DEMO_LIMITS.clients || book.entries.length > DEMO_LIMITS.entries)
+    throw Error('Лимит демонстрации достигнут. Начните пример заново.');
+}
+export function previewOperation(value, current, kind) {
+  if (!Number.isSafeInteger(current) || current < 0 || !['debt','payment'].includes(kind)) throw Error('Некорректная операция.');
+  const amount=moneyToCents(value);
+  if (kind==='payment' && amount>current) throw Error('Оплата превышает остаток долга.');
+  const remaining=current+(kind==='debt'?amount:-amount);
+  if (!Number.isSafeInteger(remaining)) throw Error('Слишком большой остаток для точного расчёта.');
+  return {amount,remaining};
+}
+export function monthlyPayments(book, day=today()) {
+  const month=day.slice(0,7);
+  return activeEntries(book).filter(e=>e.type==='payment' && localDay(e.date).slice(0,7)===month && localDay(e.date)<=day).reduce((sum,e)=>sum+e.amount,0);
+}
 export function today() { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 export function moneyToCents(value) {
   const s=String(value).trim().replace(/\s/g,'').replace(',','.');
@@ -71,7 +96,7 @@ export function demoBook(){
   const date=today(),ago=new Date();ago.setDate(ago.getDate()-4);const old=`${ago.getFullYear()}-${String(ago.getMonth()+1).padStart(2,'0')}-${String(ago.getDate()).padStart(2,'0')}`;
   const names=['Амина М.','Марат К.','Зарема А.','Руслан Б.'];
   const clients=names.map((name,i)=>({id:`demo-${i}`,name,phone:'Пример клиента'}));
-  const entries=clients.map((c,i)=>({id:`d-${i}`,clientId:c.id,type:'debt',amount:[485000,270000,196000,85000][i],date:old+'T12:00:00.000Z',due:i===1?old:date,note:'Пример: продукты в долг'}));
+  const entries=clients.map((c,i)=>({id:`d-${i}`,clientId:c.id,type:'debt',amount:[485000,270000,196000,85000][i],date:new Date(old+'T12:00:00').toISOString(),due:i===1?old:date,note:'Пример: продукты в долг'}));
   entries.push({id:'p-1',clientId:'demo-0',type:'payment',amount:150000,date:new Date().toISOString(),due:'',note:'Пример: часть оплаты'},{id:'p-2',clientId:'demo-3',type:'payment',amount:85000,date:new Date().toISOString(),due:'',note:'Пример: оплачено полностью'});
   return validateBook({version:1,clients,entries});
 }

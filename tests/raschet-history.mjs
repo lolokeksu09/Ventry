@@ -92,3 +92,41 @@ test('collections prioritize overdue, then upcoming and exclude closed customers
   assert.deepEqual(collectionRows(items,'','urgent').map(c=>c.id),['b','c']);
   assert.deepEqual(collectionRows(items,'в','soon').map(c=>c.id),['c']);
 });
+
+import { previewOperation, monthlyPayments, demoCapacity, checkDemoCapacity, demoBook, addEntry, balance, localDay } from '../site/raschet/ledger.js';
+
+test('operation previews match exact cent-based writes, including full payment',()=>{
+  const base=demoBook(),clientId=base.clients[0].id,current=balance(base,clientId);
+  const fields={id:'preview-test',clientId,date:'2026-12-01',due:'',note:''};
+  for(const [kind,value] of [['debt','1,01'],['payment','0,01'],['payment',(current/100).toFixed(2)]]){
+    const preview=previewOperation(value,current,kind);
+    const next=addEntry(base,{...fields,type:kind,amount:preview.amount});
+    assert.equal(balance(next,clientId),preview.remaining);
+    assert.equal(balance(base,clientId),current);
+  }
+  assert.throws(()=>previewOperation('0',current,'payment'));
+  assert.throws(()=>previewOperation(String(current/100+1),current,'payment'),/превышает/);
+  assert.throws(()=>previewOperation('1,001',current,'debt'));
+});
+
+test('monthly payments use local calendar days, exclude future dates and reversals',()=>{
+  const book={clients:[{id:'a'}],entries:[
+    {id:'p1',clientId:'a',type:'payment',date:'2026-12-01',amount:100},
+    {id:'p2',clientId:'a',type:'payment',date:'2026-11-30',amount:200},
+    {id:'p3',clientId:'a',type:'payment',date:'2026-12-02',amount:300},
+    {id:'p4',clientId:'a',type:'payment',date:'2026-12-01',amount:400},
+    {id:'r4',clientId:'a',type:'reversal',reverses:'p4',date:'2026-12-01',amount:400}
+  ]};
+  assert.equal(localDay('2026-12-01'),'2026-12-01');
+  assert.equal(monthlyPayments(book,'2026-12-01'),100);
+});
+
+test('demo capacity retains the existing boundaries and reset starts fresh',()=>{
+  const book=demoBook(),full={clients:Array(30),entries:Array(100)};
+  assert.deepEqual(demoCapacity(book),{clients:26,entries:94});
+  assert.deepEqual(demoCapacity(full),{clients:0,entries:0});
+  assert.doesNotThrow(()=>checkDemoCapacity(full));
+  assert.throws(()=>checkDemoCapacity({...full,entries:Array(101)}),/Лимит/);
+  assert.throws(()=>checkDemoCapacity({...full,clients:Array(31)}),/Лимит/);
+  assert.deepEqual(demoCapacity(demoBook()),{clients:26,entries:94});
+});
