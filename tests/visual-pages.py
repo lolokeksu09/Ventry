@@ -347,6 +347,8 @@ try:
             assert js("return document.querySelectorAll('.ventry-header').length") == 1
             assert js("return document.querySelectorAll('#main-nav').length") == 1
             # Same computed button/field tokens on all corporate pages, independent of layout width.
+            # Keep pointer off controls so hover state cannot pollute the default signature.
+            driver.execute_cdp_cmd("Input.dispatchMouseEvent", {"type":"mouseMoved","x":0,"y":0})
             signature_controls = js("""return {
               primary:[...document.querySelectorAll('main .hero-primary,main .primary-button')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
                 const c=getComputedStyle(e),r=e.getBoundingClientRect();
