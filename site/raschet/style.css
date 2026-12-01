@@ -363,10 +363,10 @@
 
 .date-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .date-tools button[aria-pressed=true],.calendar-day[aria-pressed=true]{background:var(--ventry-forest);color:var(--ink)}
-.date-tools button[aria-pressed=true]:not(:focus),.calendar-day[aria-pressed=true]:not(:focus){outline:1px solid var(--green)}
+.calendar-day[aria-pressed=true]{border-color:var(--green)}
 .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:12px 0;max-width:480px}
 .calendar-weekday{text-align:center;color:var(--muted);font-size:12px}
-.calendar-day{padding:4px 0;background:var(--paper);min-width:0;min-height:44px;font-size:13px}
+.calendar-day{padding:4px 0;background:var(--paper);min-width:0;min-height:var(--ventry-touch-min);font-size:13px;border:1px solid transparent}
 .calendar-day small{display:block;font-size:10px;color:var(--green)}
 .date-group{border-bottom:1px solid var(--line);padding:12px 0}
 .date-group summary{cursor:pointer;padding:10px 0;overflow-wrap:anywhere}
@@ -448,13 +448,12 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 .native-dates .date-tools{margin:0;flex-wrap:nowrap}
 .native-dates .date-tools button{color:var(--green);background:transparent;padding:6px}
 .native-dates .date-tools button[aria-pressed=true]{background:transparent}
-.native-dates .date-tools button[aria-pressed=true]:not(:focus){outline:0}
 .native-dates .calendar-grid{max-width:none;margin:8px 0}
 .week-day{display:grid;justify-items:center;min-height:60px;gap:3px;background:var(--surface);border:1px solid transparent}
 .week-day strong{font-size:18px}
 .week-day[aria-pressed=true]{border-color:var(--green);background:var(--surface)}
-.week-day[aria-pressed=true]:not(:focus){outline:0}
-.native-dates :is(.calendar-day,.date-tools button):focus{outline:var(--ventry-native-action-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
+/* Selection uses border only; keyboard/programmatic focus has its own ring. */
+#week-grid button.calendar-day:focus,#calendar-grid button.calendar-day:focus,.native-dates .date-tools button:focus{outline-style:solid;outline-width:var(--ventry-native-action-focus-width);outline-color:var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
 .week-day small{color:var(--muted);font-size:11px}
 .full-report{display:block;margin:16px auto;color:var(--green)}
 .client-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}

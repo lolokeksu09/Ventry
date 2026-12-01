@@ -488,11 +488,18 @@ try:
                 ActionChains(driver).send_keys(Keys.TAB).perform()
             signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
               return {active:document.activeElement===e,visible:e.matches(':focus-visible'),style:c.outlineStyle,width:c.outlineWidth,color:c.outlineColor,offset:c.outlineOffset}""",selected)
-            assert signature == {"active":True,"visible":True,"style":"solid","width":"3px","color":"rgb(227, 213, 189)","offset":"3px"}, (width,"selected date keyboard focus",signature)
+            expected_focus = {"active":True,"visible":True,"style":"solid","width":"3px","color":"rgb(227, 213, 189)","offset":"3px"}
+            if signature != expected_focus:
+                evidence=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e),matches=[];
+                  function visit(rules){for(const rule of rules){if(rule.selectorText&&rule.style&&rule.style.cssText.includes('outline')&&e.matches(rule.selectorText))matches.push([rule.selectorText,rule.style.cssText]);else if(rule.cssRules&&(!rule.conditionText||matchMedia(rule.conditionText).matches))visit(rule.cssRules);}}
+                  for(const sheet of document.styleSheets)visit(sheet.cssRules);
+                  return {html:e.outerHTML,rootClass:document.documentElement.className,vars:['--ventry-native-action-focus-width','--ventry-focus','--ventry-focus-offset'].map(k=>[k,c.getPropertyValue(k)]),matches};""",selected)
+                capture(f"design-{width}-demo-selected-date-failure.png")
+                raise AssertionError((width,"selected date keyboard focus",signature,evidence))
             capture(f"design-{width}-demo-selected-date-focus.png")
             # Move focus away: selected-state border must not masquerade as keyboard focus.
             ActionChains(driver).send_keys(Keys.TAB).perform()
-            assert driver.execute_script("return document.activeElement!==arguments[0]&&getComputedStyle(arguments[0]).outlineStyle==='none'",selected)
+            assert driver.execute_script("return document.activeElement!==arguments[0]&&getComputedStyle(arguments[0]).outlineWidth==='0px'",selected)
             # Programmatic restoration after changing dates also remains visible.
             driver.execute_script("arguments[0].focus()",selected)
             assert driver.execute_script("const c=getComputedStyle(arguments[0]);return document.activeElement===arguments[0]&&c.outlineWidth==='3px'&&c.outlineStyle==='solid'",selected)
