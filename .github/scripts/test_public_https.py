@@ -1,7 +1,7 @@
 import io
 import unittest
 from urllib.error import HTTPError, URLError
-from public_https import MAX_BYTES, TARGETS, NoRedirect, observe
+from public_https import MAX_BYTES, TARGETS, SITE_TARGETS, NoRedirect, observe, observe_with_retry
 
 class Response(io.BytesIO):
     def __init__(self, code, body=b""):
@@ -51,6 +51,36 @@ class PublicChecks(unittest.TestCase):
         self.assertEqual(row["total"], 82)
         self.assertNotIn("repos", row)
         self.assertEqual(observe(TARGETS[0], Opener(URLError("raw private failure")))["error"], "transport_or_content_invalid")
+
+    def test_home_and_demo_markers(self):
+        for target, body in ((TARGETS[5], b"<title>Ventry</title>"), (TARGETS[6], b'<h1 id="book-title">Book</h1>')):
+            self.assertEqual(observe(target, Opener(Response(200, body)))["result"], "PASS")
+            self.assertEqual(observe(target, Opener(Response(200, b"<title>error</title>")))["result"], "FAIL")
+
+    def test_only_failed_targets_retry(self):
+        calls = []
+        pauses = []
+        def probe(target, opener):
+            name = target[0]
+            calls.append(name)
+            return {"target": name, "result": "PASS" if name == "site_health" or calls.count(name) == 2 else "FAIL"}
+        rows = observe_with_retry(TARGETS[:2], None, probe=probe, pause=pauses.append)
+        self.assertEqual(calls, ["site_health", "site_revision", "site_revision"])
+        self.assertEqual([r["attempts"] for r in rows], [1, 2])
+        self.assertEqual(len(pauses), 1)
+        self.assertTrue(all(r["result"] == "PASS" for r in rows))
+
+    def test_persistent_failure_and_fixed_scope(self):
+        calls = []
+        def probe(target, opener):
+            calls.append(target[0])
+            return {"target": target[0], "result": "FAIL"}
+        rows = observe_with_retry(SITE_TARGETS, None, probe=probe, pause=lambda _: None)
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(calls), 15)
+        self.assertTrue(all(r["attempts"] == 3 and r["result"] == "FAIL" for r in rows))
+        self.assertNotIn("engineering_dashboard", calls)
+        self.assertIn("site_demo", calls)
 
 if __name__ == "__main__":
     unittest.main()

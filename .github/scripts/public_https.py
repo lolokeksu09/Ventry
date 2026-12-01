@@ -1,8 +1,10 @@
 """Read-only, bounded public Ventry HTTPS observations. No caller-supplied URLs."""
+import argparse
 import json
 import re
 import ssl
 import sys
+import time
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
@@ -15,7 +17,12 @@ TARGETS = (
     ("license_public_root", "https://license.ventrylab.top/", 404, "status"),
     ("engineering_dashboard", "https://lolokeksu09.github.io/ventry-engineering-architecture/", 200, "dashboard"),
     ("engineering_snapshot", "https://lolokeksu09.github.io/ventry-engineering-architecture/github-snapshot.json", 200, "snapshot"),
+    ("site_home", "https://ventrylab.top/", 200, "home"),
+    ("site_demo", "https://ventrylab.top/raschet/", 200, "demo"),
 )
+SITE_TARGETS = tuple(t for t in TARGETS if not t[0].startswith("engineering_"))
+ATTEMPTS = 3
+RETRY_DELAY = 5
 SHA = re.compile(r"[0-9a-f]{40}")
 UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
@@ -28,6 +35,11 @@ def interpret(kind, body):
         if body.strip() != b"ok":
             raise ValueError("unexpected health body")
         return {"health": "ok"}
+    if kind in ("home", "demo"):
+        marker = {"home": "<title>Ventry", "demo": 'id="book-title"'}[kind]
+        if marker not in body.decode("utf-8"):
+            raise ValueError("unexpected page")
+        return {"page_marker": True}
     if kind == "dashboard":
         if "Эффективность CI" not in body.decode("utf-8"):
             raise ValueError("CI panel marker missing")
@@ -80,9 +92,28 @@ def observe(target, opener):
         row["error"] = "transport_or_content_invalid"
     return row
 
+def observe_with_retry(targets, opener, *, probe=observe, pause=time.sleep):
+    # Retry only failed endpoints; a recovered response is explicitly distinguishable
+    # from a first-attempt success. Keep original order and never log raw content.
+    rows = [None] * len(targets)
+    pending = list(range(len(targets)))
+    for attempt in range(1, ATTEMPTS + 1):
+        for index in pending:
+            row = probe(targets[index], opener)
+            row["attempts"] = attempt
+            rows[index] = row
+        pending = [index for index in pending if rows[index]["result"] != "PASS"]
+        if not pending or attempt == ATTEMPTS:
+            break
+        pause(RETRY_DELAY)
+    return rows
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site-only", action="store_true", help="fixed site and license-root checks only")
+    args = parser.parse_args()
     opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
-    rows = [observe(target, opener) for target in TARGETS]
+    rows = observe_with_retry(SITE_TARGETS if args.site_only else TARGETS, opener)
     report = {"observed_at": datetime.now(timezone.utc).isoformat(), "checks": rows}
     print(json.dumps(report, ensure_ascii=False))
     good = sum(r["result"] == "PASS" for r in rows)

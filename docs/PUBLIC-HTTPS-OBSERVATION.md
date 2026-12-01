@@ -2,7 +2,7 @@
 
 The ChatGPT environment may not have network access to public Ventry URLs. Use the existing GitHub connector to inspect [Public HTTPS observation](https://github.com/lolokeksu09/Ventry/actions/workflows/public-https-observation.yml) run logs and its sanitized artifact. This is observation by an external GitHub-hosted runner, not direct browser access by ChatGPT or SSH access.
 
-The fixed list covers site health and published revision, public license root denial, published engineering dashboard and aggregate public snapshot. The workflow runs daily, on changes to its own configuration/scripts, and by explicit dispatch. It does not publish or deploy anything. Manual dispatch from an authenticated terminal:
+The fixed list covers site health, published revision, landing and demo HTML markers, public license root denial, published engineering dashboard and aggregate public snapshot. The existing workflow subsumes PR #53: site-only checks every 15 minutes (best effort), full seven-target observation daily, on its own configuration/script changes and manual dispatch. Failed endpoints alone are retried up to three times, with the attempt count recorded; persistent failures fail the job. GitHub notification preferences must be enabled by the owner; scheduled workflows are not a guaranteed uptime SLA. It does not publish or deploy anything. Manual dispatch from an authenticated terminal:
 
 ```sh
 gh workflow run public-https-observation.yml --repo lolokeksu09/Ventry --ref main
