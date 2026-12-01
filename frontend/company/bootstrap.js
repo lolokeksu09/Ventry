@@ -4,6 +4,5 @@
 document.documentElement.classList.add('ventry-js');
 // Preserve initial contact form geometry before its handlers are installed.
 if (/^\/contact(?:\/index\.html|\/)?$/.test(location.pathname)) {
-  const requested = new URLSearchParams(location.search).get('topic');
-  document.documentElement.dataset.requestTopic = ['raschet','support','partner'].includes(requested) ? requested : 'raschet';
+  document.documentElement.dataset.requestTopic = readRequestRoute(location.search).topic;
 }

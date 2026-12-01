@@ -28,3 +28,31 @@ test('length limits and unknown topic fallback remain bounded', () => {
   assert.match(d.body,/Модель: x{80}\r\n/);
   assert.equal(d.body.split('\r\n\r\n').at(-1).length,800);
 });
+
+const route = vm.runInNewContext(source + '\nreadRequestRoute;', {URLSearchParams});
+const knowledgeSource = fs.readFileSync('frontend/resources/knowledge.js','utf8');
+const searchModel = vm.runInNewContext(knowledgeSource + '\n({normalizeKnowledge,knowledgeTerms,matchKnowledge});');
+test('diagnostic links initialize only fixed editable templates', () => {
+  const update=route('?topic=support&issue=update&message=SECRET');
+  assert.equal(update.topic,'support');
+  assert.match(update.message,/Точный текст ошибки/);
+  assert.doesNotMatch(update.message,/SECRET/);
+  assert.equal(route('?topic=support&issue=update&issue=backup').message,'');
+  assert.equal(route('?topic=partner&issue=update').message,'');
+  assert.equal(route('?topic=support&topic=partner').topic,'raschet');
+  assert.equal(route('?topic=raschet&purpose=compatibility').purpose,'compatibility');
+  assert.equal(route('?topic=support&purpose=update').purpose,'');
+});
+test('draft normalizes carriage returns without adding untrusted subject fields',()=>{
+  const d=build({...base,message:'Строка 1\rСтрока 2\r\nСтрока 3\nСтрока 4'});
+  assert.match(d.body,/Строка 1\r\nСтрока 2\r\nСтрока 3\r\nСтрока 4/);
+});
+test('shared knowledge search tolerates punctuation, ё and full-width text',()=>{
+  const {normalizeKnowledge,knowledgeTerms,matchKnowledge}=searchModel;
+  const item={category:'data',text:normalizeKnowledge('Резервная копия книги БЭКАП JSON Расчёт')};
+  assert.ok(matchKnowledge(item,knowledgeTerms('бэкап—ＪＳＯＮ'),'data'));
+  assert.ok(matchKnowledge(item,knowledgeTerms('расчет копия'),'all'));
+  assert.equal(matchKnowledge(item,knowledgeTerms('расчет копия'),'demo'),false);
+  assert.equal(matchKnowledge(item,knowledgeTerms('неизвестный'),'all'),false);
+  assert.equal(knowledgeTerms('x'.repeat(121))[0].length,120);
+});
