@@ -89,7 +89,7 @@ done
 
 for path in '/projects/raschet/' '/legal/' '/privacy/' '/releases/' '/docs/' '/support/' '/status/' '/explore/' '/app.js' \
   '/styles.css' '/favicon.svg' '/sitemap.xml' \
-  '/google9048871eda96ab4a.html' '/fonts/OFL.txt' '/raschet/' '/raschet/app.js'; do
+  '/google9048871eda96ab4a.html' '/fonts/OFL.txt' '/raschet/' '/raschet/app.js' '/raschet/demo-export.js' '/raschet/legacy-export.js' '/raschet/statistics-view.js'; do
   status="$(curl --silent --show-error --max-time 5 \
     --output /dev/null --write-out '%{http_code}' "$base$path")"
   if [ "$status" != 200 ]; then
