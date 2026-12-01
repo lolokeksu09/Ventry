@@ -552,3 +552,11 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
  main header #tablet-mode[aria-pressed=true]{border-color:var(--green);background:var(--surface);color:var(--ink)}
  main header #switch-mode{color:var(--ink)}
 }
+
+/* V-05: feedback belongs to the active list or operation, not a global re-render. */
+.client-filter-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 12px 8px;color:var(--muted);font-size:13px}
+.client-filter-tools p{margin:0}.client-filter-tools button{min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.demo-capacity{margin:0 12px 12px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:13px}
+#payment-remaining{display:block;min-height:1.4em;margin:8px 0 12px;line-height:1.4}
+#payment-actions{margin-bottom:4px}
+#entry-form:has(input[aria-invalid=true]) #payment-remaining{color:var(--error)}

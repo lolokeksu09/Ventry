@@ -1,4 +1,4 @@
-import {MAX_AMOUNT,today,moneyToCents,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries} from './ledger.js';
+import {MAX_AMOUNT,today,balance,debtOverview,validateBook,addEntry,demoBook,activeEntries,previewOperation,monthlyPayments,demoCapacity,checkDemoCapacity} from './ledger.js';
 import { filterHistory, historyPage, HISTORY_PAGE_SIZE } from './history.js';
 import { download, historyCsv } from './demo-export.js';
 import { bindLegacyExport } from './legacy-export.js';
@@ -22,7 +22,7 @@ function load() {
 }
 async function save(next) {
   if (writing) throw Error('Действие уже выполняется.');
-  if (next.clients.length > 30 || next.entries.length > 100) throw Error('Лимит демонстрации достигнут. Начните пример заново.');
+  checkDemoCapacity(next);
   writing = true;
   try {
     book = validateBook(next);
@@ -55,6 +55,8 @@ window.addEventListener('hashchange',()=>switchView(location.hash.slice(1)));
 function resetDemo() {
   if (writing) return;
   lastDemoPayment = null;
+  demoEntry = false;entryReturnToDetail=false;entryClient='';detailId='';reverseEntryId='';
+  quickKind='debt';$('#quick-client').value='';
   dismissScenario();
   filter = 'all';
   $('#search').value = '';
@@ -69,12 +71,13 @@ function resetDemo() {
   toast('Демонстрация начата заново.');
 }
 $('#switch-mode').onclick = () => { $('#confirm-dialog').showModal(); };
-$$('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render();});
-$('#search').oninput=render;
+$$('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;renderClients();});
+$('#search').oninput=()=>renderClients();
+$('#client-filter-reset').onclick=()=>{filter='all';$('#search').value='';renderClients();$('#search').focus();};
 $$('[data-open-filter]').forEach(button => button.onclick = () => {
   filter = button.dataset.openFilter;
   $('#search').value = '';
-  render();
+  renderClients();
   switchView('clients');$('#client-panel').focus();
 });
 
@@ -99,12 +102,13 @@ function historyRows(entries){
 }
 const historyForm = $('#history-filters');
 const historyControls = historyForm.elements;
+for(const field of [historyControls.from,historyControls.to])field.max=today();
 const historyExport = $('#history-export');
 let currentHistoryPage = 0;
 
 function historySelection() {
   const { query, kind, from, to, clientId } = historyControls;
-  const rangeError = Boolean(from.value && to.value && from.value > to.value);
+  const rangeError = Boolean((from.value && to.value && from.value > to.value)||from.value>today()||to.value>today());
   return {
     rangeError,
     entries: rangeError ? [] : filterHistory(book, {
@@ -126,6 +130,7 @@ function openHistoryScope(clientId='',range=null){
 function renderHistory() {
   const { rangeError, entries } = historySelection();
   $('#history-error').hidden = !rangeError;
+  historyControls.from.setAttribute('aria-invalid', String(rangeError));
   historyControls.to.setAttribute('aria-invalid', String(rangeError));
   $('#history-count').textContent = rangeError ? '' : `Найдено: ${entries.length} из ${book.entries.length}`;
   historyExport.disabled = !entries.length;
@@ -202,7 +207,7 @@ function renderDemoGuide(clients) {
   } else {
     copy.textContent = 'В этой книге больше нет долга, который можно погасить частично. Начните пример заново, чтобы повторить.';
   }
-  demoPayment.disabled = !demoCustomer;
+  demoPayment.disabled = !demoCustomer||!demoCapacity(book).entries;
 }
 
 demoPayment.onclick = () => {
@@ -217,13 +222,17 @@ $('#demo-restart').onclick = () => {
 };
 
 let quickKind='debt';
-function renderQuickActions(){
-  const select=$('#quick-client'),selected=select.value;
-  const clients=book.clients.filter(c=>quickKind==='debt'||balance(book,c.id)>0);
-  select.innerHTML=clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+function renderQuickActions(overview=debtOverview(book)){
+  const select=$('#quick-client'),selected=select.value,capacity=demoCapacity(book);
+  const clients=book.clients.filter(c=>quickKind==='debt'||overview.get(c.id).balance>0);
+  select.innerHTML=clients.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+' — '+esc(rub(overview.get(c.id).balance))+'</option>').join('');
   if(clients.some(c=>c.id===selected))select.value=selected;
-  $('#quick-continue').disabled=!select.value;
-  $('#quick-payment').disabled=!book.clients.some(c=>balance(book,c.id)>0);
+  $('#quick-continue').disabled=!select.value||!capacity.entries;
+  $('#quick-new').disabled=!capacity.clients;
+  $('#quick-payment').disabled=!capacity.entries||!book.clients.some(c=>overview.get(c.id).balance>0);
+  $('#quick-debt').disabled=!capacity.entries;
+  $('#quick-empty').hidden=clients.length>0&&capacity.entries>0;
+  $('#quick-empty').textContent=capacity.entries?'Нет подходящих клиентов.':'Лимит операций достигнут. Начните демо заново.';
 }
 function openQuick(kind){
   quickKind=kind;renderQuickActions();
@@ -231,10 +240,10 @@ function openQuick(kind){
   $('#quick-new').hidden=kind==='payment';
   $('#quick-dialog').showModal();
 }
-$('#quick-client').onchange=()=>$('#quick-continue').disabled=!$('#quick-client').value;
+$('#quick-client').onchange=()=>$('#quick-continue').disabled=!$('#quick-client').value||!demoCapacity(book).entries;
 $('#quick-debt').onclick=()=>openQuick('debt');
 $('#quick-payment').onclick=()=>openQuick('payment');
-$('#quick-continue').onclick=()=>{const id=$('#quick-client').value;if(!id)return;$('#quick-dialog').close();openEntry(id,quickKind)};
+$('#quick-continue').onclick=()=>{const id=$('#quick-client').value;if(!id)return;$('#quick-dialog').close();openEntry(id,quickKind,{returnFocus:'#quick-'+quickKind})};
 $('#quick-new').onclick=()=>{$('#quick-dialog').close();openClient()};
 function render(){
   $('#mode-label').textContent='ДЕМО · ВЫМЫШЛЕННЫЕ ДАННЫЕ';$('#mode-label').classList.add('demo');
@@ -247,9 +256,26 @@ function render(){
   $('#overdue').textContent = total('overdue');
   $('#due-soon').textContent = total('soon');
   $('#active-count').textContent = `Должников: ${items.filter(client => client.balance > 0).length}`;
-  $('#paid-month').textContent=rub(activeEntries(book).filter(e=>{const d=new Date(e.date),n=new Date();return e.type==='payment'&&d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();}).reduce((n,e)=>n+e.amount,0));
+  $('#paid-month').textContent=rub(monthlyPayments(book));
   $('#client-count').textContent = book.clients.length;
-  renderQuickActions();
+  renderQuickActions(summary);
+  const capacity=demoCapacity(book);
+  $('#add-client').disabled=!capacity.clients;
+  $('#demo-capacity').textContent='Можно добавить: '+capacity.clients+' клиентов · '+capacity.entries+' операций. После сброса лимиты восстановятся.';
+  $('#demo-capacity').hidden=capacity.clients>5&&capacity.entries>10;
+  $('#book-capacity').hidden=capacity.entries>10;
+  $('#book-capacity').textContent=capacity.entries?'Осталось тестовых операций: '+capacity.entries+'.':'Лимит операций достигнут. Начните демо заново.';
+  renderClients(items);
+  refreshClientSelect($('#history-client'),'Все клиенты');refreshClientSelect($('#book-client'),'Все клиенты');
+  renderHistory();
+  renderStats();
+  renderDates();
+  renderCollections();
+  $('#book-note').textContent='Это интерактивный пример Android-приложения. Изменения живут только до перезагрузки страницы; реальные данные не вводятся.';
+}
+function renderClients(items=null){
+  const capacity=demoCapacity(book);
+  if(!items){const summary=debtOverview(book);items=book.clients.map(client=>({...client,...summary.get(client.id)}));}
   $$('[data-filter]').forEach(button => {
     const selected = filter === button.dataset.filter;
     button.classList.toggle('selected', selected);
@@ -266,14 +292,11 @@ function render(){
   const shown = items.filter(c => `${c.name} ${c.phone}`.toLowerCase().includes(q) && matches[filter](c))
     .sort((a, b) => (filter === 'soon' ? a.soonDate.localeCompare(b.soonDate) : b.overdue - a.overdue)
       || b.balance - a.balance || a.name.localeCompare(b.name, 'ru'));
-  $('#clients').innerHTML=shown.length?shown.map(c=>`<div class="client-row"><button class="client-person" data-detail="${esc(c.id)}"><span class="avatar">${esc(c.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))}</span><span><strong>${esc(c.name)}</strong><small>${esc(c.phone||'Открыть историю клиента')}</small></span></button><div class="balance">${rub(c.balance)}<small>${c.balance?'остаток долга':'всё оплачено'}</small>${deadlineNote(c)}</div><div class="status ${c.overdue?'late':''}">${c.overdue?'◷ Срок прошёл':c.balance?'Ведём учёт':'✓ Расчёт закрыт'}</div><div class="row-actions"><button class="debt" data-entry="debt" data-client="${esc(c.id)}">＋ В долг</button><button class="pay" data-entry="payment" data-client="${esc(c.id)}" ${c.balance?'':'disabled'}>Принять оплату</button></div></div>`).join(''):`<div class="empty"><div class="empty-symbol">д.</div><h3>${book.clients.length?'Ничего не найдено':'Начните с первого клиента'}</h3><p>${book.clients.length?'Попробуйте другое имя или измените фильтр.':'Добавьте имя, запишите сумму — остаток посчитается автоматически.'}</p>${book.clients.length?'':'<button class="secondary" id="empty-add">＋ Добавить клиента</button>'}</div>`;
+  $('#client-filter-count').textContent='Найдено: '+shown.length+' из '+book.clients.length;
+  $('#client-filter-reset').hidden=filter==='all'&&!q;
+  $('#clients').innerHTML=shown.length?shown.map(c=>`<div class="client-row"><button class="client-person" data-detail="${esc(c.id)}"><span class="avatar">${esc(c.name.split(/\s+/).slice(0,2).map(n=>n[0]).join(''))}</span><span><strong>${esc(c.name)}</strong><small>${esc(c.phone||'Открыть историю клиента')}</small></span></button><div class="balance">${rub(c.balance)}<small>${c.balance?'остаток долга':'всё оплачено'}</small>${deadlineNote(c)}</div><div class="status ${c.overdue?'late':''}">${c.overdue?'◷ Срок прошёл':c.balance?'Ведём учёт':'✓ Расчёт закрыт'}</div><div class="row-actions"><button class="debt" data-entry="debt" data-client="${esc(c.id)}" ${capacity.entries?'':'disabled'}>＋ В долг</button><button class="pay" data-entry="payment" data-client="${esc(c.id)}" ${c.balance&&capacity.entries?'':'disabled'}>Принять оплату</button></div></div>`).join(''):`<div class="empty"><div class="empty-symbol">д.</div><h3>${book.clients.length?'Ничего не найдено':'Начните с первого клиента'}</h3><p>${book.clients.length?'Попробуйте другое имя или измените фильтр.':'Добавьте имя, запишите сумму — остаток посчитается автоматически.'}</p>${book.clients.length?'':'<button class="secondary" id="empty-add">＋ Добавить клиента</button>'}</div>`;
   $('#empty-add')?.addEventListener('click',openClient);$$('[data-entry]').forEach(b=>b.onclick=()=>openEntry(b.dataset.client,b.dataset.entry));$$('[data-detail]').forEach(b=>b.onclick=()=>openDetail(b.dataset.detail));
-  refreshClientSelect($('#history-client'),'Все клиенты');refreshClientSelect($('#book-client'),'Все клиенты');
-  renderHistory();
-  renderStats();
-  renderDates();
-  renderCollections();
-  $('#book-note').textContent='Это интерактивный пример Android-приложения. Изменения живут только до перезагрузки страницы; реальные данные не вводятся.';
+
 }
 
 
@@ -281,9 +304,9 @@ function renderCollections(){
   const overview=debtOverview(book),items=book.clients.map(c=>({...c,...overview.get(c.id)}));
   $('#collection-overdue').textContent=rub(items.reduce((n,c)=>n+c.overdue,0));
   $('#collection-soon').textContent=rub(items.reduce((n,c)=>n+c.soon,0));
-  const shown=collectionRows(items,$('#collection-search').value,$('#collection-mode').value);
+  const shown=collectionRows(items,$('#collection-search').value,$('#collection-mode').value),capacity=demoCapacity(book);
   $('#collection-count').textContent='Должников: '+shown.length;
-  $('#collection-list').innerHTML=shown.length?shown.map(c=>'<article class="card collection-row"><div><button type="button" class="collection-name" data-collection-client="'+esc(c.id)+'">'+esc(c.name)+'</button><p class="muted">'+(c.overdue?'Просрочено '+rub(c.overdue):c.soon?'За 7 дней '+rub(c.soon):'Без срочного срока')+'</p></div><strong>'+rub(c.balance)+'</strong><button type="button" class="primary collection-pay" data-collection-pay="'+esc(c.id)+'">Принять оплату</button></article>').join(''):'<p class="empty">Нет должников по выбранным условиям.</p>';
+  $('#collection-list').innerHTML=shown.length?shown.map(c=>'<article class="card collection-row"><div><button type="button" class="collection-name" data-collection-client="'+esc(c.id)+'">'+esc(c.name)+'</button><p class="muted">'+(c.overdue?'Просрочено '+rub(c.overdue):c.soon?'За 7 дней '+rub(c.soon):'Без срочного срока')+'</p></div><strong>'+rub(c.balance)+'</strong><button type="button" class="primary collection-pay" data-collection-pay="'+esc(c.id)+'" '+(capacity.entries?'':'disabled')+'>Принять оплату</button></article>').join(''):'<p class="empty">Нет должников по выбранным условиям.</p>';
   $$('[data-collection-client]').forEach(b=>b.onclick=()=>openDetail(b.dataset.collectionClient));
   $$('[data-collection-pay]').forEach(b=>b.onclick=()=>openEntry(b.dataset.collectionPay,'payment'));
 }
@@ -340,9 +363,11 @@ function renderStats(){statistics.render();}
 
 function openClient(){
   if(writing)return;
+  if(!demoCapacity(book).clients)return toast('Лимит клиентов достигнут. Начните демо заново.');
   $('#client-form').reset();
   $('#client-dialog .dialog-error').hidden=true;
   $('#client-form [name=name]').value='Демо-клиент '+(book.clients.length+1);
+  $('#client-submit-debt').disabled=!demoCapacity(book).entries;
   $('#client-dialog').showModal();
 }
 $('#add-client').onclick=()=>openClient();
@@ -362,36 +387,31 @@ const paymentActions = $('#payment-actions');
 const paymentRemaining = $('#payment-remaining');
 const fullPayment = $('#full-payment');
 
-function paymentAmount(value, currentBalance) {
-  const amount = moneyToCents(value);
-  if (amount > currentBalance) throw Error('Оплата превышает остаток долга.');
-  return amount;
-}
-
 function updateEntryBalance() {
   const current = balance(book, entryClient);
   $('#entry-balance').textContent = 'Текущий остаток: ' + rub(current);
-  if (entryType !== 'payment') return;
-
   fullPayment.disabled = current <= 0 || current > MAX_AMOUNT;
   paymentRemaining.textContent = '';
   entryAmount.removeAttribute('aria-invalid');
   if (!entryAmount.value.trim()) return;
   try {
-    const remaining = current - paymentAmount(entryAmount.value, current);
-    paymentRemaining.textContent = remaining === 0
-      ? 'После оплаты: долг закрыт.'
-      : 'После оплаты останется: ' + rub(remaining);
+    const {remaining}=previewOperation(entryAmount.value,current,entryType);
+    paymentRemaining.textContent = entryType==='debt' ? 'После записи: '+rub(remaining)
+      : remaining === 0 ? 'После оплаты: долг закрыт.' : 'После оплаты останется: ' + rub(remaining);
   } catch (error) {
     entryAmount.setAttribute('aria-invalid', 'true');
     paymentRemaining.textContent = error.message;
   }
 }
 
-let entryReturnToDetail=false;
-function openEntry(clientId, type, { fromDemoGuide = false, returnToDetail = false } = {}) {
+let entryReturnToDetail=false,entryReturnFocus=null;
+function openEntry(clientId, type, { fromDemoGuide = false, returnToDetail = false, returnFocus = null } = {}) {
   if(writing)return;
   if(!book.clients.some(c=>c.id===clientId))return toast('Клиент больше не найден.');
+  if(!demoCapacity(book).entries)return toast('Лимит операций достигнут. Начните демо заново.');
+  if(type==='payment'&&balance(book,clientId)<=0)return toast('У клиента нет долга.');
+  const active=document.activeElement;
+  entryReturnFocus=returnFocus || (active?.id?'#'+CSS.escape(active.id):active?.dataset.entry?'[data-entry="'+CSS.escape(type)+'"][data-client="'+CSS.escape(clientId)+'"]':active?.dataset.collectionPay?'[data-collection-pay="'+CSS.escape(clientId)+'"]':null);
   demoEntry = fromDemoGuide;
   entryReturnToDetail=returnToDetail;
   entryClient = clientId;
@@ -432,9 +452,7 @@ entryForm.onsubmit = async event => {
   const fields = new FormData(entryForm);
   let amount;
   try {
-    amount = entryType === 'payment'
-      ? paymentAmount(fields.get('amount'), balance(book, entryClient))
-      : moneyToCents(fields.get('amount'));
+    amount = previewOperation(fields.get('amount'), balance(book, entryClient),entryType).amount;
   } catch (error) {
     entryAmount.setAttribute('aria-invalid', 'true');
     entryError.textContent = error.message;
@@ -458,6 +476,7 @@ entryForm.onsubmit = async event => {
       demoOperation.focus();
     }
     if(entryReturnToDetail)openDetail(entryClient);
+    else if(!demoEntry)focusEntryOrigin();
     toast(entryType === 'debt' ? 'Долг записан.' : 'Оплата сохранена. Остаток пересчитан.');
   } catch (error) {
     entryError.textContent = error.message;
@@ -470,9 +489,11 @@ function openDetail(clientId){
   detailId=clientId;const c=book.clients.find(c=>c.id===clientId),last=activeEntries(book).filter(e=>e.clientId===clientId).at(-1);
   if(!c)return toast('Клиент больше не найден.');
   $('#detail-name').textContent=c.name;
-  $('#detail-balance').textContent='Остаток: '+rub(balance(book,clientId));$('#detail-payment').disabled=balance(book,clientId)<=0;
+  const capacity=demoCapacity(book),current=balance(book,clientId);
+  $('#detail-balance').textContent='Остаток: '+rub(current);$('#detail-payment').disabled=current<=0||!capacity.entries;
+  $('#detail-debt').disabled=!capacity.entries;
   $('#detail-content').innerHTML=`<h3>История клиента</h3><p>${esc(prefs.shop)} · ${esc(c.phone)} · Выписка на ${dateText(today())} · ДЕМО</p><p class="muted">Долги и оплаты из книги магазина. Не является кассовым чеком.</p>${historyRows(book.entries.filter(e=>e.clientId===clientId))}`;
-  $('#detail-reverse').disabled=!last;$('#detail-dialog').showModal();
+  $('#detail-reverse').disabled=!last||!capacity.entries;$('#detail-dialog').showModal();
 }
 $('#detail-debt').onclick=()=>{if(writing)return;$('#detail-dialog').close();openEntry(detailId,'debt',{returnToDetail:true})};
 $('#detail-payment').onclick=()=>{if(writing)return;$('#detail-dialog').close();openEntry(detailId,'payment',{returnToDetail:true})};
@@ -490,8 +511,27 @@ $('#reverse-form').onsubmit=async e=>{e.preventDefault();if(writing)return;try{
   await save(addEntry(book,{id:id(),clientId:original.clientId,type:'reversal',amount:original.amount,date:new Date().toISOString(),due:'',note:reason,reverses:original.id}));
   $('#reverse-dialog').close();openDetail(original.clientId);
 }catch(err){toast(err.message);}};
-$('#print-statement').onclick=()=>window.print();$$('[data-close]').forEach(b=>b.onclick=()=>{if(!writing)b.closest('dialog').close();});
-$$('dialog').forEach(dialog=>dialog.addEventListener('cancel',event=>{if(writing)event.preventDefault();}));
+function focusEntryOrigin(){
+  const target=entryReturnFocus?$(entryReturnFocus):null;
+  if(target&&!target.disabled&&target.getClientRects().length)target.focus({preventScroll:true});
+  else if(!$('#view-clients').hidden)$('#client-panel').focus({preventScroll:true});
+  else if(!$('#view-collections').hidden)$('#collection-search').focus({preventScroll:true});
+  else if(!$('#view-book').hidden)$('#book-title').focus({preventScroll:true});
+}
+function dismissDialog(dialog){
+  if(writing)return;
+  dialog.close();
+  if(dialog===entryDialog){
+    if(entryReturnToDetail){openDetail(entryClient);$('#detail-'+entryType).focus();}
+    else focusEntryOrigin();
+  }
+  if(dialog.id==='reverse-dialog'){openDetail(detailId);$('#detail-reverse').focus();}
+}
+$('#print-statement').onclick=()=>window.print();
+$$('[data-close]').forEach(b=>b.onclick=()=>dismissDialog(b.closest('dialog')));
+$$('dialog').forEach(dialog=>dialog.addEventListener('cancel',event=>{
+  if(writing||dialog===entryDialog||dialog.id==='reverse-dialog'){event.preventDefault();dismissDialog(dialog);}
+}));
 function exportHistoryCsv(entries, filtered = false) {
   download(`dolgbook-${mode}${filtered ? '-history' : ''}-${today()}.csv`, historyCsv(book, entries, filtered), 'text/csv;charset=utf-8');
   toast('CSV передан браузеру для скачивания.');

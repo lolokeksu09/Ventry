@@ -1,4 +1,4 @@
-function localDay(value){if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;const d=new Date(value);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+import {localDay} from './ledger.js';
 
 export function shiftDay(day,n){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 

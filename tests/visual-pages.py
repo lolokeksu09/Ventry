@@ -672,16 +672,39 @@ try:
     assert not js("return !!document.querySelector('input[type=file],input[type=tel]')")
     driver.find_element(By.ID, "quick-debt").click()
     assert js("return document.querySelector('#quick-dialog').open")
+    assert js("return [...document.querySelectorAll('#quick-client option')].every(e=>e.textContent.includes('₽'))")
     driver.find_element(By.ID, "quick-continue").click()
     assert js("return document.querySelector('#entry-dialog').open")
+    js("const i=document.querySelector('#entry-form [name=amount]');i.value='12,34';i.dispatchEvent(new Event('input'))")
+    assert "После записи:" in js("return document.querySelector('#payment-remaining').textContent")
     driver.find_element(By.CSS_SELECTOR, "#entry-dialog [data-close]").click()
     wait.until(lambda _: not js("return document.querySelector('#entry-dialog').open"))
+    assert js("return document.activeElement.id")== "quick-debt"
     assert js("return document.querySelectorAll('.sidebar nav button').length") == 4
     assert driver.find_element(By.ID, "book-statistics-entry").is_displayed()
     assert js("return document.documentElement.scrollWidth <= innerWidth")
     capture("ui-390-demo.png")
     js("document.querySelector('[data-view=clients]').click()")
     wait.until(lambda _: driver.find_element(By.ID, "add-client").is_displayed())
+    # Search must not rebuild other screens, and the empty state has a reset.
+    js("window.__demoStatsNode=document.querySelector('#stats-content').firstElementChild;const q=document.querySelector('#search');q.value='несуществующий';q.dispatchEvent(new Event('input'))")
+    assert js("return document.querySelector('#client-filter-count').textContent")=="Найдено: 0 из 4"
+    assert js("return document.querySelector('#stats-content').firstElementChild===window.__demoStatsNode") is True
+    assert js("return !document.querySelector('#client-filter-reset').hidden")
+    click_visible("client-filter-reset")
+    assert js("return document.querySelector('#client-filter-count').textContent")=="Найдено: 4 из 4"
+    js("document.querySelector('[data-detail=demo-0]').click()")
+    click_visible("detail-debt")
+    driver.find_element(By.CSS_SELECTOR,"#entry-dialog [data-close]").click()
+    wait.until(lambda _: js("return document.querySelector('#detail-dialog').open"))
+    assert js("return document.activeElement.id")=="detail-debt"
+    click_visible("detail-reverse")
+    assert js("return document.querySelector('#reverse-dialog').open")
+    driver.switch_to.active_element.send_keys(Keys.ESCAPE)
+    wait.until(lambda _: js("return document.querySelector('#detail-dialog').open"))
+    assert js("return document.activeElement.id")=="detail-reverse"
+    driver.find_element(By.CSS_SELECTOR,"#detail-dialog [data-close]").click()
+    report["demo_interaction_contract"]="PASS"
     click_visible("add-client")
     assert js("return document.querySelector('#client-form [name=name]').readOnly")
     driver.find_element(By.ID, "client-submit").click()
