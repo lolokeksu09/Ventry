@@ -15,6 +15,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '17 6 * * *'
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: read
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   public:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,9 +36,15 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p test_public_https.py -v
       - name: Observe actual public endpoints
         shell: bash
+        env:
+          OBSERVATION_SCHEDULE: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/public_https.py | tee "$RUNNER_TEMP/ventry-public-https.jsonl"
+          args=()
+          if [[ "$OBSERVATION_SCHEDULE" == '7,22,37,52 * * * *' ]]; then
+            args+=(--site-only)
+          fi
+          python3 .github/scripts/public_https.py "${args[@]}" | tee "$RUNNER_TEMP/ventry-public-https.jsonl"
       - name: Attach sanitized observation
         if: always()
         uses: actions/upload-artifact@v4
