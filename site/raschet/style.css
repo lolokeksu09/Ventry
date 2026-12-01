@@ -559,5 +559,6 @@ h1,.view-title{font-family:var(--ventry-sans);font-weight:650;letter-spacing:-.7
 /* Optional training shares the existing scenario panel, without overlays. */
 #training-feedback{margin-top:8px;color:var(--green);font-size:13px;font-variant-numeric:tabular-nums}
 #training-start{min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:4px}
+#training-start:disabled{visibility:hidden}
 .training-panel .scenario-actions button{min-height:44px}
 @media print{.training-panel,#training-start{display:none!important}}

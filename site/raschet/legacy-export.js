@@ -1,5 +1,4 @@
 import {today} from './ledger.js';
-import {listBackups} from './backups.js';
 import {download} from './demo-export.js';
 
 // Owns only the read-only legacy export boundary; never writes storage.
@@ -20,8 +19,11 @@ function refreshLegacyBackups() {
     $('#legacy-export').disabled=true;
     status.textContent='Браузер не разрешил прочитать прежнее хранилище.';
   }
-  listBackups(legacyKey).then(copies=>{
-    if(request!==legacyRequest)return;
+  import('./backups.js').then(({listBackups})=>{
+    if(request!==legacyRequest)return null;
+    return listBackups(legacyKey);
+  }).then(copies=>{
+    if(request!==legacyRequest||copies===null)return;
     if(!Array.isArray(copies))throw Error('Invalid legacy metadata');
     const readable=copies.filter(copy=>typeof copy?.raw==='string'&&typeof copy?.date==='string'&&!Number.isNaN(Date.parse(copy.date)));
     for(const copy of readable){
