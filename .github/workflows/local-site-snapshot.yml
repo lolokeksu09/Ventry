@@ -1,0 +1,27 @@
+name: Local site snapshot
+on:
+  push:
+    branches: ['qa/local-site-snapshot-20261201']
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '10f7ea35bb6626f37edf8c7582f02ae40a5b2d0c'
+          persist-credentials: false
+      - name: Export only public frontend and its preview checks
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '10f7ea35bb6626f37edf8c7582f02ae40a5b2d0c'
+          mkdir -p "$RUNNER_TEMP/snapshot"
+          git archive HEAD site tests/serve-preview.py tests/visual-pages.py data frontend tools > "$RUNNER_TEMP/snapshot/ventry-source.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ventry-local-source-10f7ea3
+          path: ${{ runner.temp }}/snapshot/ventry-source.tar
+          retention-days: 1
+          if-no-files-found: error
