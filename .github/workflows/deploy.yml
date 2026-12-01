@@ -100,7 +100,12 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/build-patched-caddy.sh
+          # Artifact extraction does not preserve executable modes. Exercise that
+          # exact input mode in the primary build, rather than only testing 0755.
+          chmod 0644 deploy/caddy-patched
+          stat -c 'Caddy build input mode=%a size=%s' deploy/caddy-patched
           docker build -t ventry-caddy:patched-test -f deploy/Dockerfile .
+          chmod 0755 deploy/caddy-patched
 
       - name: Проверить конфигурацию исправленного Caddy
         run: docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" ventry-caddy:patched-test caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -129,6 +134,13 @@ jobs:
         with:
           name: ventry-caddy-patched
           path: deploy
+      - name: Inspect downloaded binary before isolated rehearsal
+        run: |
+          set -euo pipefail
+          test -s deploy/caddy-patched
+          stat -c 'Downloaded mode=%a size=%s' deploy/caddy-patched
+          sha256sum deploy/caddy-patched
+          go version -m deploy/caddy-patched | grep -Eq '^[[:space:]]*dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0([[:space:]]|$)'
       - name: Rehearse staged activation and rollback with real Docker and TLS
         run: bash tests/staged-deploy-rehearsal.sh
 
@@ -150,6 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s deploy/caddy-patched
+          chmod 0755 deploy/caddy-patched
           go version -m deploy/caddy-patched | grep -Eq '^[[:space:]]*dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0([[:space:]]|$)'
       - name: Подготовить SSH
         env:

@@ -27,6 +27,10 @@ fixture() {
   local dir="$1" sha="$2" health="$3"
   mkdir -p "$dir/site" "$dir/deploy"
   cp "$repo/deploy/Dockerfile" "$repo/deploy/caddy-patched" "$dir/deploy/"
+  # Reproduce non-executable artifact mode even if download behavior changes.
+  chmod 0644 "$dir/deploy/caddy-patched"
+  cmp "$repo/deploy/caddy-patched" "$dir/deploy/caddy-patched"
+  stat -c 'Fixture Caddy mode=%a size=%s' "$dir/deploy/caddy-patched"
   cat > "$dir/compose.yaml" <<'YAML'
 name: ventry
 services:
