@@ -504,7 +504,10 @@ try:
             wait.until(lambda _: driver.execute_script("return document.activeElement!==arguments[0]",selected))
             blur_signature=driver.execute_script("""const e=arguments[0],c=getComputedStyle(e);
               return {active:document.activeElement===e,focused:e.matches(':focus'),width:c.outlineWidth,style:c.outlineStyle,pressed:e.getAttribute('aria-pressed'),next:document.activeElement.outerHTML.slice(0,200)}""",selected)
-            assert not blur_signature["active"] and not blur_signature["focused"] and blur_signature["width"]=="0px" and blur_signature["pressed"]=="true", (width,"selected date blur",blur_signature)
+            # Chromium can retain a computed outline-width even when outline-style is none.
+            # The rendering contract is no visible outline, preserved selection, and actual focus departure.
+            assert not blur_signature["active"] and not blur_signature["focused"] and (blur_signature["style"]=="none" or blur_signature["width"]=="0px") and blur_signature["pressed"]=="true", (width,"selected date blur",blur_signature)
+            assert js("""const e=document.activeElement,c=getComputedStyle(e);return e.matches('#week-grid .calendar-day:focus-visible')&&c.outlineStyle==='solid'&&c.outlineWidth==='3px'&&c.outlineColor==='rgb(227, 213, 189)'"""), (width,"adjacent date keyboard focus")
             # Programmatic restoration after changing dates also remains visible.
             driver.execute_script("arguments[0].focus()",selected)
             assert driver.execute_script("const c=getComputedStyle(arguments[0]);return document.activeElement===arguments[0]&&c.outlineWidth==='3px'&&c.outlineStyle==='solid'",selected)
