@@ -1,12 +1,12 @@
 /* Ventry — consistent AMOLED design for the project and document pages. */
 body.product-page,body.document-page{
- --paper:var(--ventry-background);--surface:var(--ventry-surface);--ink:var(--ventry-text);--muted:#b6c7b9;--line:#2b4133;
+ --paper:var(--ventry-background);--surface:var(--ventry-surface);--ink:var(--ventry-text);--muted:var(--ventry-muted);--line:var(--ventry-line);
  --forest:var(--ventry-forest);--cream:#f2efdf;--blue:#a2cea9;--radius:12px;
  color-scheme:dark;background:var(--paper);color:var(--ink);min-height:100svh;
  display:flex;flex-direction:column
 }
 .product-page main,.document-page main{flex:1}
-.product-page :focus-visible,.document-page :focus-visible{outline:2px solid var(--ventry-focus);outline-offset:3px}
+.product-page :focus-visible,.document-page :focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
 .product-page .product-hero{margin-top:42px;background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0}
 .product-page .product-copy{padding:clamp(24px,4vw,58px)}
 .product-page .breadcrumbs{font-size:13px;color:#afc2b2;margin-bottom:19px}
@@ -18,13 +18,13 @@ body.product-page,body.document-page{
 .product-page .product-identity h1{margin:0}
 .product-page .product-lead{font-size:clamp(21px,2.2vw,31px);font-weight:500;letter-spacing:-.025em}
 .product-page .product-description{font-size:15px;line-height:1.65;color:#c0cec1;max-width:44ch}
-.product-page .primary-button{background:var(--ventry-primary);color:var(--ventry-on-primary);border-radius:5px;min-height:47px}
+.product-page .primary-button,.resource-page .primary-button{background:var(--ventry-primary);color:var(--ventry-on-primary);border-radius:var(--ventry-control-radius);min-height:var(--ventry-action-height);font:var(--ventry-action-font)}
 .product-page .primary-button:hover{background:var(--ventry-primary-hover);color:var(--ventry-on-primary)}
 .product-page .quiet-button{color:#d7e7d8;min-height:44px}
 .product-page .quiet-button:hover{color:#fff}
 .product-page .share-status{color:#c4d7c3}
 .product-page .copy-fallback label{color:#cadac8}
-.product-page .copy-fallback input{color:#ecf1e6;background:#0d2115;border:1px solid #58795d;padding:11px;border-radius:5px}
+.product-page .copy-fallback input{color:var(--ventry-text);background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);padding:11px;border-radius:var(--ventry-control-radius);min-height:var(--ventry-field-height)}
 .product-page .ledger-stage{background:var(--ventry-forest);padding:clamp(24px,3.6vw,56px)}
 .product-page .product-scope,.product-page .product-faq{margin-top:clamp(38px,5vw,70px)}
 .product-page .product-scope h2,.product-page .product-faq h2{font-family:var(--ventry-display);font-size:clamp(31px,3.4vw,48px);font-weight:400;letter-spacing:-.035em}
@@ -36,13 +36,13 @@ body.product-page,body.document-page{
 .document-page .legal-main{width:100%}
 .document-page .legal-intro{padding-block:clamp(32px,5vw,70px) 24px}
 .document-page .legal-kicker{font-size:12px;letter-spacing:.08em;color:#a6bca9}
-.document-page .legal-intro h1{font-family:var(--ventry-display);font-size:clamp(38px,5.1vw,68px);font-weight:400;letter-spacing:-.033em;max-width:19ch;line-height:1.12}
+.document-page .legal-intro h1{font-family:var(--ventry-display);font-size:var(--ventry-page-title);font-weight:400;letter-spacing:-.033em;max-width:19ch;line-height:1.12}
 .document-page .legal-lead{font-size:clamp(16px,1.7vw,20px);line-height:1.55;max-width:65ch;margin-top:17px}
 .document-page .legal-update{font-size:13px;color:#adc2af}
 .document-page .document-toc{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 28px}
-.document-page .document-toc a{font-size:13px;color:#c5d8c6;min-height:39px;display:inline-flex;align-items:center;padding:7px 12px;border:1px solid #3b5741;border-radius:5px}
+.document-page .document-toc a{font-size:13px;color:#c5d8c6;min-height:var(--ventry-touch-min);display:inline-flex;align-items:center;padding:7px 12px;border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius)}
 .document-page .document-toc a:hover,.document-page .document-toc a:focus-visible{color:#fff;border-color:#94bd99;background:#163321}
-.document-page .legal-content{max-width:1280px;padding-bottom:30px}
+.document-page .legal-content{max-width:var(--ventry-content-width);padding-bottom:30px}
 .document-page .legal-section{grid-template-columns:minmax(190px,.48fr) minmax(0,1fr);gap:12px clamp(22px,4vw,80px);padding-block:clamp(20px,3vw,33px);border-color:#294234;scroll-margin-top:94px}
 .document-page .legal-section h2{font-size:clamp(19px,2.25vw,28px);font-weight:500;letter-spacing:-.022em;line-height:1.3}
 .document-page .legal-section p{color:#bfcfbe;font-size:15px;line-height:1.75}
@@ -61,7 +61,7 @@ body.product-page,body.document-page{
  .document-page .legal-body{margin-top:10px}
  .document-page .legal-intro{padding-top:27px}
  .document-page .document-toc{gap:7px;padding-bottom:23px}
- .document-page .document-toc a{font-size:12px;min-height:40px}
+ .document-page .document-toc a{font-size:12px}
  .product-page .product-copy{padding:24px 21px}
  .product-page .product-copy h1{font-size:61px}
  .product-page .product-description{font-size:14px}
@@ -178,7 +178,7 @@ body.product-page,body.document-page{
 .resource-heading{padding-block:clamp(28px,5vw,68px) 0}
 .resource-breadcrumb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--ventry-muted);margin-bottom:20px}
 .resource-breadcrumb a{text-decoration:underline;text-underline-offset:3px}
-.resource-heading h1{font:400 clamp(36px,6vw,76px)/1.1 var(--ventry-display);letter-spacing:-.04em}
+.resource-heading h1{font:400 var(--ventry-page-title)/1.1 var(--ventry-display);letter-spacing:-.04em}
 .resource-heading>p{font-size:clamp(15px,1.8vw,20px);color:var(--ventry-muted);max-width:64ch;margin:16px 0 25px}
 .resource-content{padding-bottom:18px}
 .resource-block{padding-block:clamp(24px,4vw,48px);border-bottom:1px solid var(--line)}
@@ -201,7 +201,6 @@ body.product-page,body.document-page{
 .resource-link{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--ventry-text);text-decoration:underline;text-underline-offset:4px;font-size:14px;font-weight:600;margin-top:8px}
 .resource-link:hover{color:var(--ventry-green)}
 .resource-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:22px}
-.resource-page .primary-button{background:var(--ventry-primary);color:var(--ventry-on-primary);border-radius:5px;min-height:46px}
 .resource-page .primary-button:hover{background:var(--ventry-primary-hover)}
 .resource-route-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 26px;margin-top:24px}
 .resource-route-grid article{min-width:0;padding:16px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:flex-start}
@@ -247,8 +246,8 @@ body.product-page,body.document-page{
 .knowledge-controls{padding:18px 0 20px;margin-top:12px;border-bottom:1px solid var(--line);max-width:900px}
 .knowledge-controls label{font-size:13px;font-weight:600;display:block;margin-bottom:8px}
 .knowledge-search-row{display:flex;gap:8px;align-items:stretch}
-.knowledge-search-row input{min-width:0;flex:1;background:var(--ventry-surface);border:1px solid #45634e;border-radius:6px;color:var(--ventry-text);font:inherit;font-size:16px;padding:11px 12px;min-height:46px}
-.knowledge-reset,.knowledge-filters button{background:transparent;color:var(--ventry-muted);border:1px solid #45634e;border-radius:5px;font:inherit;font-size:13px;min-height:44px;padding:8px 12px;cursor:pointer}
+.knowledge-search-row input{min-width:0;flex:1;background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);color:var(--ventry-text);font:inherit;font-size:16px;padding:11px 12px;min-height:var(--ventry-field-height)}
+.knowledge-reset,.knowledge-filters button{background:transparent;color:var(--ventry-muted);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);font:inherit;font-size:13px;min-height:var(--ventry-touch-min);padding:8px 12px;cursor:pointer}
 .knowledge-filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .knowledge-filters button[aria-pressed="true"]{background:var(--ventry-primary);color:var(--ventry-on-primary);border-color:var(--ventry-primary)}
 .knowledge-controls [data-knowledge-count]{font-size:12px;color:var(--ventry-muted);margin-top:10px}
@@ -328,3 +327,5 @@ body.product-page,body.document-page{
 /* Reserve the search panel before its local index is initialized; no-JS retains the static contents. */
 html.ventry-js [data-knowledge-controls][hidden]{display:block!important;visibility:hidden}
 .knowledge-controls [data-knowledge-count]{min-height:1.55em}
+
+.knowledge-reset:hover,.knowledge-filters button:not([aria-pressed=true]):hover{background:var(--ventry-control-hover);color:var(--ventry-text)}

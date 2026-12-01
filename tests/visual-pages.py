@@ -335,14 +335,38 @@ try:
     corporate_routes = ("/", "/about/", "/approach/", "/projects/", "/contact/",
                         "/projects/raschet/", "/legal/", "/privacy/", "/releases/",
                         "/docs/", "/support/", "/status/", "/explore/")
-    for width, height in ((320,760), (390,844), (900,600), (1024,768), (1440,900)):
+    for width, height in ((320,760), (360,800), (390,844), (430,900), (768,1000), (900,600), (1024,768), (1440,900), (1920,1080)):
         baseline = None
         footer_baseline = None
         skip_baseline = None
+        primary_baseline = None
+        field_baseline = None
+        design_signatures = {}
         for route in corporate_routes:
             load(route, width, height)
             assert js("return document.querySelectorAll('.ventry-header').length") == 1
             assert js("return document.querySelectorAll('#main-nav').length") == 1
+            # Same computed button/field tokens on all corporate pages, independent of layout width.
+            signature_controls = js("""return {
+              primary:[...document.querySelectorAll('main .hero-primary,main .primary-button')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
+                const c=getComputedStyle(e),r=e.getBoundingClientRect();
+                return {bg:c.backgroundColor,color:c.color,radius:c.borderRadius,minHeight:c.minHeight,font:c.fontFamily,size:c.fontSize,weight:c.fontWeight,line:c.lineHeight,h:Math.round(r.height)};
+              }),
+              fields:[...document.querySelectorAll('.knowledge-search-row input,#request-topic,#request-device')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
+                const c=getComputedStyle(e);return {bg:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,minHeight:c.minHeight,size:c.fontSize};
+              })
+            }""")
+            for item in signature_controls["primary"]:
+                height_actual = item.pop("h")
+                assert height_actual >= 44, (width,route,item,height_actual)
+                if primary_baseline is None:
+                    primary_baseline = item
+                assert item == primary_baseline, (width,route,item,primary_baseline)
+            for item in signature_controls["fields"]:
+                if field_baseline is None:
+                    field_baseline = item
+                assert item == field_baseline, (width,route,item,field_baseline)
+            design_signatures[route] = signature_controls
             if width <= 930:
                 driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle").click()
                 assert js("return document.querySelector('.ventry-menu-toggle').getAttribute('aria-expanded')") == "true"
@@ -383,8 +407,29 @@ try:
             skip.send_keys(Keys.ENTER)
             wait.until(lambda _: js("return location.hash==='#main' && document.activeElement===document.querySelector('#main')"))
             assert js("return document.querySelector('.ventry-skip').getBoundingClientRect().bottom <= 0"), (width,route,"skip still visible")
+        report[str(width)]["design_tokens"] = design_signatures
+    report["shared_action_and_field_tokens"] = "PASS"
     report["shared_header_cross_page"] = "PASS"
     report["shared_footer_and_skip_cross_page"] = "PASS"
+
+    # The demo has its own app visual language but shares touch/focus contracts.
+    for width,height in ((320,760),(360,800),(390,844),(430,900),(768,1000),(900,600),(1024,768),(1440,900),(1920,1080)):
+        driver.execute_cdp_cmd("Emulation.setDeviceMetricsOverride", {"width":width,"height":height,"deviceScaleFactor":1,"mobile":width<800})
+        driver.get(BASE+"/raschet/?demo=1")
+        wait.until(lambda _: js("return location.hash")== "#book")
+        driver.execute_async_script("const cb=arguments[0];document.fonts.ready.then(()=>cb(true))")
+        assert js("return document.documentElement.scrollWidth <= innerWidth"), (width,"demo overflow")
+        if width <= 700:
+            header_geometry = js("""return ['#today','#mode-label','#tablet-mode','#switch-mode'].map(s=>{
+              const r=document.querySelector(s).getBoundingClientRect();
+              return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};
+            })""")
+            date,badge,size,reset=header_geometry
+            assert date["right"] <= badge["x"]+1 and size["right"] <= reset["x"]+1, (width,header_geometry)
+            assert max(date["bottom"],badge["bottom"]) <= min(size["y"],reset["y"])+1, (width,header_geometry)
+            assert min(size["h"],reset["h"]) >= 44 and abs(size["y"]-reset["y"]) <= 1, (width,header_geometry)
+        capture(f"design-{width}-demo.png")
+    report["demo_header_geometry"] = "PASS"
 
     load("/", 390, 844)
     menu = driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle")

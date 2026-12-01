@@ -8,7 +8,7 @@
   --forest: #092820;
   --cream: #fff5dc;
   --blue: #12664e;
-  --gutter: clamp(18px, 4vw, 64px);
+  --gutter: var(--ventry-shell-gutter);
   --radius: clamp(20px, 2.4vw, 34px);
 }
 
@@ -25,7 +25,7 @@ button:disabled { opacity: .65; cursor: wait; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
 ::selection { background: #c7e6d3; color: var(--ink); }
 
-.content-width { width: min(1280px, calc(100% - var(--gutter) * 2)); margin-inline: auto; }
+.content-width { width: min(var(--ventry-content-width), calc(100% - var(--gutter) * 2)); margin-inline: auto; }
 .text-link:hover, .quiet-button:hover { color: var(--blue); }
 .arrow { position: relative; display: inline-block; width: 16px; height: 16px; flex: 0 0 16px; }
 .arrow::before { content: ''; position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-top: 1.5px solid; border-right: 1.5px solid; }
@@ -94,7 +94,7 @@ button:disabled { opacity: .65; cursor: wait; }
   font-size: clamp(17px, 2vw, 23px);
   color: var(--muted);
 }
-.legal-content { max-width: 1280px; padding-bottom: clamp(42px, 6vw, 90px); }
+.legal-content { max-width: var(--ventry-content-width); padding-bottom: clamp(42px, 6vw, 90px); }
 .legal-section {
   border-top: 1px solid var(--line);
   display: grid;
@@ -113,8 +113,6 @@ button:disabled { opacity: .65; cursor: wait; }
   overflow-wrap: anywhere;
 }
 .legal-email:hover { color: var(--blue); }
-@media (max-width: 850px) {
-}
 @media (max-width: 650px) {
   .legal-section { display: block; }
   .legal-section p { margin-top: 12px; }
