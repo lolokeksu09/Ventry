@@ -91,6 +91,31 @@ jobs:
             sleep 1
           done
           cargo test --locked --manifest-path delivery/service/Cargo.toml --test shared_book_postgres durable_receipt_after_restart -- --ignored
+          # Reuse the isolated database and credentials, not Delivery's live schema.
+          export SHARED_OWNER_TOKEN="$(openssl rand -hex 32)"
+          export SHARED_EDITOR_TOKEN="$(openssl rand -hex 32)"
+          export SHARED_OTHER_TOKEN="$(openssl rand -hex 32)"
+          umask 077
+          tls="$RUNNER_TEMP/shared-book-ci-tls"
+          mkdir -p "$tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
+            -addext 'subjectAltName=IP:127.0.0.1' -keyout "$tls/server-key.pem" -out "$tls/server.pem" 2>/dev/null
+          export SHARED_BOOK_TEST_CA="$tls/server.pem"
+          cargo build --locked --manifest-path delivery/service/Cargo.toml --example shared_book_ci_api
+          delivery/service/target/debug/examples/shared_book_ci_api > "$RUNNER_TEMP/shared-book-ci.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true; docker rm -f ventry-shared-book-ci-edge >/dev/null 2>&1 || true; rm -rf "$tls"' EXIT
+          docker run -d --name ventry-shared-book-ci-edge --network host \
+            -v "$tls:/ci:ro" -v "$PWD/delivery/shared-book/ci.Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.11.9-alpine
+          for i in $(seq 1 30); do
+            kill -0 "$api_pid" || { cat "$RUNNER_TEMP/shared-book-ci.log"; exit 1; }
+            if curl --silent --fail --cacert "$SHARED_BOOK_TEST_CA" \
+                -H "Authorization: Bearer $SHARED_OWNER_TOKEN" \
+                https://127.0.0.1:18972/v1/books/00000000-0000-0000-0000-000000000004/snapshot >/dev/null; then break; fi
+            sleep 1
+          done
+          python3 delivery/tests/shared_book_http.py
       - name: Fetch exact published Raschet release and prepare Android verifier
         run: |
           set -euo pipefail
