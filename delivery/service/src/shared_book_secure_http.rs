@@ -114,7 +114,7 @@ async fn issue(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(
  if !(1054..=1212).contains(&i.packet_hex.len()){return rejection("invalid");}
  let Ok(packet)=hex::decode(&i.packet_hex) else{return rejection("invalid");};
  let Some(proof)=digest(&i.proof_digest) else{return rejection("invalid");};
- if i.challenge_hex.len()!=768{return rejection("invalid");}
+ if !(774..=932).contains(&i.challenge_hex.len()){return rejection("invalid");}
  let Ok(challenge)=hex::decode(&i.challenge_hex) else{return rejection("invalid");};
  let Ok(r)=app.db.query_one("SELECT shared_book.issue_confirmed_invite($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
  &[&book,&&c.0[..],&i.transfer_id,&i.device_id,&invite,&device,&i.role,&i.epoch,&packet,&proof,&challenge]).await else{return rejection("unavailable");};

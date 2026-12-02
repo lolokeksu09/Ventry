@@ -7,7 +7,7 @@ CREATE TABLE shared_book.invite_proofs (
  book_id uuid NOT NULL,
  transfer_id uuid NOT NULL,
  proof_digest bytea NOT NULL UNIQUE CHECK(octet_length(proof_digest)=32),
- challenge bytea NOT NULL CHECK(octet_length(challenge)=384),
+ challenge bytea NOT NULL CHECK(octet_length(challenge) BETWEEN 387 AND 466),
  PRIMARY KEY(book_id,transfer_id),
  FOREIGN KEY(book_id,transfer_id) REFERENCES shared_book.invites(book_id,transfer_id)
 );
@@ -22,7 +22,8 @@ BEGIN
  SELECT * INTO b FROM shared_book.books WHERE id=p_book AND key_epoch>0 FOR UPDATE;
  IF NOT FOUND OR shared_book.device_actor(p_book,p_owner) IS DISTINCT FROM b.owner_id THEN RETURN 'denied'; END IF;
  IF p_proof IS NULL OR octet_length(p_proof)<>32 OR p_challenge IS NULL
- OR octet_length(p_challenge)<>384 OR p_proof=p_invite OR p_proof=p_credential OR p_proof=p_owner THEN RETURN 'invalid'; END IF;
+ OR octet_length(p_challenge) NOT BETWEEN 387 AND 466 OR p_proof=p_invite OR p_proof=p_credential OR p_proof=p_owner THEN RETURN 'invalid'; END IF;
+ IF get_byte(p_challenge,384)*256+get_byte(p_challenge,385)<>octet_length(p_challenge)-386 THEN RETURN 'invalid'; END IF;
  SELECT * INTO prior FROM shared_book.invite_proofs WHERE book_id=p_book AND transfer_id=p_transfer;
  IF FOUND THEN
    IF prior.proof_digest<>p_proof OR prior.challenge<>p_challenge THEN RETURN 'invite_conflict'; END IF;

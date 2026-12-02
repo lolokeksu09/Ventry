@@ -80,7 +80,9 @@ def main():
     transfer = uuid.uuid4()
     packet = wrap(transfer, DEVICE, sender, receiver)
     proof = secrets.token_bytes(32)
-    challenge = receiver.public_key().encrypt(proof, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+    ciphertext = receiver.public_key().encrypt(proof, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+    signature = sender.sign(b'VENTRY-ENROLLMENT-PROOF-V1\x00' + packet + ciphertext, ec.ECDSA(hashes.SHA256()))
+    challenge = ciphertext + struct.pack('>H', len(signature)) + signature
     offer = {"transfer_id": str(transfer), "device_id": str(DEVICE),
              "invite_digest": sha(INVITE.encode()), "device_digest": sha(DEVICE_TOKEN.encode()),
              "role": "editor", "epoch": 1, "packet_hex": packet.hex(),
@@ -100,7 +102,10 @@ def main():
     oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
     received = receiver.decrypt(packet[140:524], oaep)
     assert received == KEY
-    decoded_proof = receiver.decrypt(bytes.fromhex(offer_read["challenge_hex"]), oaep)
+    signed_challenge = bytes.fromhex(offer_read["challenge_hex"])
+    assert struct.unpack(">H", signed_challenge[384:386])[0] == len(signed_challenge)-386
+    sender.public_key().verify(signed_challenge[386:], b"VENTRY-ENROLLMENT-PROOF-V1\x00" + packet + signed_challenge[:384], ec.ECDSA(hashes.SHA256()))
+    decoded_proof = receiver.decrypt(signed_challenge[:384], oaep)
     assert decoded_proof == proof
     headers = {"X-Invite-Token": INVITE, "X-Enrollment-Proof":decoded_proof.hex()}
     returned, h = call(ROOT + "/confirm", DEVICE_TOKEN, "POST", b"", headers)
