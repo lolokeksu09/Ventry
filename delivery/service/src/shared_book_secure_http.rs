@@ -24,7 +24,7 @@ fn rejection(code:&str)->Response {
  match code {
   "denied"=>error(StatusCode::NOT_FOUND,"unavailable"),
   "invalid"=>error(StatusCode::BAD_REQUEST,"invalid"),
-  "stale_revision"|"operation_mismatch"|"epoch_conflict"|"role_conflict"|"invite_conflict"|"device_conflict"|"already_enrolled"=>error(StatusCode::CONFLICT,code),
+  "stale_revision"|"operation_mismatch"|"epoch_conflict"|"role_conflict"|"roster_conflict"|"invite_conflict"|"device_conflict"|"already_enrolled"=>error(StatusCode::CONFLICT,code),
   "capacity"=>error(StatusCode::SERVICE_UNAVAILABLE,"capacity"),
   _=>error(StatusCode::SERVICE_UNAVAILABLE,"unavailable"),
  }
@@ -90,9 +90,18 @@ async fn commit(app:Shared,c:Credential,book:Uuid,h:HeaderMap,body:Bytes,rotate:
   let Some(id)=single(&h,"x-revoke-device").and_then(|s|Uuid::parse_str(s).ok()) else{return rejection("invalid");};
   Some(id)
  }else{None};
- if op.is_nil()||base<0||epoch<=0||!(81..=MAX).contains(&body.len()){return rejection("invalid");}
- let Ok(r)=app.db.query_one("SELECT status,revision,epoch,digest FROM shared_book.secure_commit($1,$2,$3,$4,$5,$6,$7,$8)",
- &[&book,&&c.0[..],&op,&base,&epoch,&&body[..],&rotate,&revoke]).await else{return rejection("unavailable");};
+ // VRT1: magic + u32 BE manifest byte length + JSON array + exact VSB1.
+ let (manifest,payload)=if rotate {
+  if body.len()<8||&body[..4]!=b"VRT1"{return rejection("invalid");}
+  let n=u32::from_be_bytes(body[4..8].try_into().expect("length")) as usize;
+  if n==0||n>100000||body.len()<8+n{return rejection("invalid");}
+  let Ok(m)=serde_json::from_slice::<serde_json::Value>(&body[8..8+n]) else{return rejection("invalid");};
+  if !m.is_array(){return rejection("invalid");}
+  (m,&body[8+n..])
+ }else{(json!([]),&body[..])};
+ if op.is_nil()||base<0||epoch<=0||!(81..=MAX).contains(&payload.len()){return rejection("invalid");}
+ let Ok(r)=app.db.query_one("SELECT status,revision,epoch,digest FROM shared_book.commit_with_delivery($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+ &[&book,&&c.0[..],&op,&base,&epoch,&payload,&rotate,&revoke,&manifest]).await else{return rejection("unavailable");};
  let Ok(status)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
  if status!="ok"{return rejection(&status);}
  match (r.try_get::<_,i64>(1),r.try_get::<_,i64>(2),r.try_get::<_,Vec<u8>>(3)){
@@ -178,6 +187,15 @@ async fn team_audit(State(app):State<Shared>,Extension(c):Extension<Credential>,
  if s!="ok"{return rejection(&s);}
  match r.try_get::<_,serde_json::Value>(1){Ok(events)=>Json(json!({"events":events})).into_response(),Err(_)=>rejection("unavailable")}
 }
+async fn rotation_packet(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>)->Response{
+ let Ok(r)=app.db.query_one("SELECT status,epoch,operation,packet FROM shared_book.current_rotation_packet($1,$2)",&[&book,&&c.0[..]]).await else{return rejection("unavailable");};
+ let Ok(status)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
+ if status!="ok"{return rejection(&status);}
+ match(r.try_get::<_,i64>(1),r.try_get::<_,Uuid>(2),r.try_get::<_,Vec<u8>>(3)){
+  (Ok(epoch),Ok(operation),Ok(packet))=>binary(packet,None,epoch,Some(operation)),
+  _=>rejection("unavailable"),
+ }
+}
 pub async fn router()->Router{
  let (db,connection)=tokio_postgres::connect(&std::env::var("SHARED_BOOK_SECURE_DSN").expect("CI DSN required"),NoTls).await.expect("CI DB");
  tokio::spawn(async move{connection.await.expect("CI DB connection");});
@@ -191,7 +209,8 @@ pub async fn router()->Router{
  .route("/v2/books/{book}/team/{device}/role",post(team_role).layer(DefaultBodyLimit::max(1024)))
  .route("/v2/books/{book}/team/audit",get(team_audit))
  .route("/v2/books/{book}/snapshot",get(read).put(write))
- .route("/v2/books/{book}/rotate",put(rotate))
+ .route("/v2/books/{book}/rotate",put(rotate).layer(DefaultBodyLimit::max(MAX+100008)))
+ .route("/v2/books/{book}/key",get(rotation_packet))
  .route("/v2/books/{book}/invites",post(issue).layer(DefaultBodyLimit::max(4096)))
  .route("/v2/books/{book}/claim",post(claim).layer(DefaultBodyLimit::max(1024)))
  .route("/v2/books/{book}/confirm",post(confirm).layer(DefaultBodyLimit::max(1024)))

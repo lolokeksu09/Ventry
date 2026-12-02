@@ -47,11 +47,11 @@ def fingerprint(key):
     return hashlib.sha256(key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).digest()
 
 
-def wrap(transfer, recipient, sender_key, receiver_key):
-    head = b"VKT1" + BOOK.bytes + OWNER.bytes + recipient.bytes + struct.pack(">q", 1) + transfer.bytes
+def wrap(transfer, recipient, sender_key, receiver_key, key=KEY, epoch=1):
+    head = b"VKT1" + BOOK.bytes + OWNER.bytes + recipient.bytes + struct.pack(">q", epoch) + transfer.bytes
     head += fingerprint(sender_key.public_key()) + fingerprint(receiver_key.public_key())
     oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
-    sealed = head + receiver_key.public_key().encrypt(KEY, oaep)
+    sealed = head + receiver_key.public_key().encrypt(key, oaep)
     assert len(sealed) == 524
     sig = sender_key.sign(sealed, ec.ECDSA(hashes.SHA256()))
     return sealed + struct.pack(">H", len(sig)) + sig
@@ -162,13 +162,51 @@ def main():
     op2 = uuid.uuid4()
     encrypted2 = snapshot(received, op2, 1, 1, b"editor write")
     assert json.loads(put(DEVICE_TOKEN, op2, 1, 1, encrypted2))["revision"] == 2
+    # A second recipient stays active through revocation.
+    survivor = uuid.UUID(int=83)
+    survivor_token = secrets.token_hex(32)
+    survivor_invite = secrets.token_hex(32)
+    survivor_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    survivor_transfer = uuid.uuid4()
+    survivor_packet = wrap(survivor_transfer, survivor, sender, survivor_key)
+    survivor_proof = secrets.token_bytes(32)
+    sc = survivor_key.public_key().encrypt(survivor_proof, oaep)
+    ss = sender.sign(b"VENTRY-ENROLLMENT-PROOF-V1\x00" + survivor_packet + sc, ec.ECDSA(hashes.SHA256()))
+    so = {"transfer_id":str(survivor_transfer),"device_id":str(survivor),
+          "invite_digest":sha(survivor_invite.encode()),"device_digest":sha(survivor_token.encode()),
+          "role":"reader","epoch":1,"packet_hex":survivor_packet.hex(),
+          "proof_digest":sha(survivor_proof.hex().encode()),"challenge_hex":(sc+struct.pack(">H",len(ss))+ss).hex()}
+    call(ROOT+"/invites", OWNER_TOKEN, "POST", json.dumps(so).encode(), {"Content-Type":"application/json"})
+    call(ROOT+"/confirm", survivor_token, "POST", b"", {"X-Invite-Token":survivor_invite,"X-Enrollment-Proof":survivor_proof.hex()})
+    assert team("/self", survivor_token)["role"] == "reader"
     rotation = uuid.uuid4()
     new_key = AESGCM.generate_key(bit_length=256)
     rotated = snapshot(new_key, rotation, 2, 2, b"rotated")
-    put(DEVICE_TOKEN, rotation, 2, 2, rotated, "/rotate", DEVICE, 404)
-    rotated_receipt = json.loads(put(OWNER_TOKEN, rotation, 2, 2, rotated, "/rotate", DEVICE))
-    assert rotated_receipt["epoch"] == 2 and rotated_receipt["revision"] == 3
-    assert json.loads(put(OWNER_TOKEN, rotation, 2, 2, rotated, "/rotate", DEVICE)) == rotated_receipt
+    def frame(packets):
+        manifest=json.dumps(packets,separators=(",",":")).encode()
+        return b"VRT1"+struct.pack(">I",len(manifest))+manifest+rotated
+    delivered = wrap(rotation, survivor, sender, survivor_key, new_key, 2)
+    packets=[{"device_id":str(survivor),"packet_hex":delivered.hex()}]
+    full=frame(packets)
+    call(ROOT+"/key",survivor_token,expected=404)
+    put(OWNER_TOKEN, rotation, 2, 2, rotated, "/rotate", DEVICE, 400)
+    put(DEVICE_TOKEN, rotation, 2, 2, full, "/rotate", DEVICE, 404)
+    put(OWNER_TOKEN, rotation, 2, 2, frame([]), "/rotate", DEVICE, 409)
+    put(OWNER_TOKEN, rotation, 2, 2, frame([{"device_id":str(DEVICE),"packet_hex":delivered.hex()}]), "/rotate", DEVICE, 409)
+    assert team("/self", survivor_token)["epoch"]==1
+    assert team("/self", DEVICE_TOKEN)["epoch"]==1
+    rotated_receipt = json.loads(put(OWNER_TOKEN, rotation, 2, 2, full, "/rotate", DEVICE))
+    assert rotated_receipt["epoch"] == 2 and rotated_receipt["revision"] == 3 and rotated_receipt["digest"]==sha(rotated)
+    assert json.loads(put(OWNER_TOKEN, rotation, 2, 2, full, "/rotate", DEVICE)) == rotated_receipt
+    put(OWNER_TOKEN, rotation, 2, 2, frame([]), "/rotate", DEVICE, 409)
+    received_packet, kh = call(ROOT+"/key",survivor_token)
+    assert received_packet==delivered and kh["X-Key-Epoch"]=="2" and kh["X-Transfer-Id"]==str(rotation)
+    sender.public_key().verify(received_packet[526:],received_packet[:524],ec.ECDSA(hashes.SHA256()))
+    assert survivor_key.decrypt(received_packet[140:524],oaep)==new_key
+    survivor_snapshot,_=call(ROOT+"/snapshot",survivor_token)
+    assert AESGCM(new_key).decrypt(survivor_snapshot[52:64],survivor_snapshot[64:],survivor_snapshot[:64])==b"rotated"
+    call(ROOT+"/key",DEVICE_TOKEN,expected=404)
+    call(ROOT+"/key",OWNER_TOKEN,expected=404)
     call(ROOT + "/snapshot", DEVICE_TOKEN, expected=404)
     team("/self", DEVICE_TOKEN, 404)
     assert team("/team")["devices"][1] == {"device_id":str(DEVICE),"role":None,"revoked":True}
