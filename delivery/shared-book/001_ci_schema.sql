@@ -14,6 +14,7 @@ CREATE TABLE shared_book.books (
     id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'),
     owner_id uuid NOT NULL CHECK (owner_id <> '00000000-0000-0000-0000-000000000000'),
     revision bigint NOT NULL DEFAULT 0 CHECK (revision >= 0),
+    key_epoch bigint NOT NULL DEFAULT 0 CHECK (key_epoch >= 0),
     payload bytea NOT NULL DEFAULT ''::bytea CHECK (octet_length(payload) <= 16777216)
 );
 CREATE TABLE shared_book.members (
@@ -39,7 +40,7 @@ CREATE FUNCTION shared_book.set_member(p_book uuid, p_actor uuid, p_member uuid,
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE b shared_book.books%ROWTYPE;
 BEGIN
-    SELECT * INTO b FROM shared_book.books WHERE id=p_book FOR UPDATE;
+    SELECT * INTO b FROM shared_book.books WHERE id=p_book AND key_epoch=0 FOR UPDATE;
     IF NOT FOUND OR p_actor IS DISTINCT FROM b.owner_id THEN RETURN 'denied'; END IF;
     IF p_member IS NULL OR p_member = b.owner_id OR
        p_member = '00000000-0000-0000-0000-000000000000' OR
@@ -59,7 +60,7 @@ RETURNS TABLE(status text, revision bigint,payload bytea)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE b shared_book.books%ROWTYPE;
 BEGIN
-    SELECT * INTO b FROM shared_book.books WHERE id=p_book FOR UPDATE;
+    SELECT * INTO b FROM shared_book.books WHERE id=p_book AND key_epoch=0 FOR UPDATE;
     IF NOT FOUND OR (p_actor IS DISTINCT FROM b.owner_id AND NOT EXISTS
         (SELECT 1 FROM shared_book.members m WHERE m.book_id=p_book AND m.actor_id=p_actor)) THEN
         RETURN QUERY SELECT 'denied'::text,NULL::bigint,NULL::bytea; RETURN;
@@ -73,7 +74,7 @@ RETURNS TABLE(status text,revision bigint,digest bytea)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE b shared_book.books%ROWTYPE; r shared_book.receipts%ROWTYPE; h bytea; next_revision bigint;
 BEGIN
-    SELECT * INTO b FROM shared_book.books WHERE id=p_book FOR UPDATE;
+    SELECT * INTO b FROM shared_book.books WHERE id=p_book AND key_epoch=0 FOR UPDATE;
     IF NOT FOUND OR (p_actor IS DISTINCT FROM b.owner_id AND NOT EXISTS
         (SELECT 1 FROM shared_book.members m WHERE m.book_id=p_book AND m.actor_id=p_actor AND m.role='editor')) THEN
         RETURN QUERY SELECT 'denied'::text,NULL::bigint,NULL::bytea; RETURN;
