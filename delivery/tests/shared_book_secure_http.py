@@ -103,6 +103,42 @@ def main():
     assert AESGCM(received).decrypt(fetched[52:64], fetched[64:], fetched[:64]) == plain
     conflict = uuid.uuid4()
     put(DEVICE_TOKEN, conflict, 0, 1, snapshot(received, conflict, 0, 1, b"stale"), expected=409)
+    def team(path, token=OWNER_TOKEN, expected=200):
+        body, _ = call(ROOT + path, token, expected=expected)
+        return json.loads(body) if expected == 200 else None
+    def role(token, op, device, before, after, expected=200):
+        data = json.dumps({"operation_id": str(op), "expected_role": before, "role": after}).encode()
+        call(ROOT + f"/team/{device}/role", token, "POST", data, {"Content-Type":"application/json"}, expected)
+    assert team("/self")["role"] == "owner"
+    assert team("/self", DEVICE_TOKEN)["role"] == "editor"
+    team("/team", DEVICE_TOKEN, 404)
+    team("/team/audit", DEVICE_TOKEN, 404)
+    roster = team("/team")
+    assert roster["devices"] == [
+        {"device_id":str(OWNER),"role":"owner","revoked":False},
+        {"device_id":str(DEVICE),"role":"editor","revoked":False}]
+    assert len(roster["invites"]) == 1
+    assert set(roster["invites"][0]) == {"transfer_id","device_id","role","epoch","expires_at","status"}
+    assert roster["invites"][0]["status"] == "claimed"
+    change = uuid.uuid4()
+    role(DEVICE_TOKEN, change, DEVICE, "editor", "reader", 404)
+    role(OWNER_TOKEN, change, OWNER, "editor", "reader", 400)
+    role(OWNER_TOKEN, change, DEVICE, "editor", "reader")
+    role(OWNER_TOKEN, change, DEVICE, "editor", "reader")
+    role(OWNER_TOKEN, change, DEVICE, "reader", "editor", 409)
+    role(OWNER_TOKEN, uuid.uuid4(), DEVICE, "editor", "reader", 409)
+    assert team("/self", DEVICE_TOKEN)["role"] == "reader"
+    call(ROOT + "/snapshot", DEVICE_TOKEN)
+    denied = uuid.uuid4()
+    put(DEVICE_TOKEN, denied, 1, 1, snapshot(KEY, denied, 1, 1, b"reader write"), expected=404)
+    upgrade = uuid.uuid4()
+    role(OWNER_TOKEN, upgrade, DEVICE, "reader", "editor")
+    # Delayed replay of prior operation never reverses a newer decision.
+    role(OWNER_TOKEN, change, DEVICE, "editor", "reader")
+    assert team("/self", DEVICE_TOKEN)["role"] == "editor"
+    events = team("/team/audit")["events"]
+    assert len(events) == 2 and {v["operation_id"] for v in events} == {str(change),str(upgrade)}
+    assert all(set(v) == {"operation_id","actor_id","device_id","before_role","after_role","changed_at"} for v in events)
     op2 = uuid.uuid4()
     encrypted2 = snapshot(received, op2, 1, 1, b"editor write")
     assert json.loads(put(DEVICE_TOKEN, op2, 1, 1, encrypted2))["revision"] == 2
@@ -114,6 +150,9 @@ def main():
     assert rotated_receipt["epoch"] == 2 and rotated_receipt["revision"] == 3
     assert json.loads(put(OWNER_TOKEN, rotation, 2, 2, rotated, "/rotate", DEVICE)) == rotated_receipt
     call(ROOT + "/snapshot", DEVICE_TOKEN, expected=404)
+    team("/self", DEVICE_TOKEN, 404)
+    assert team("/team")["devices"][1] == {"device_id":str(DEVICE),"role":None,"revoked":True}
+    role(OWNER_TOKEN, uuid.uuid4(), DEVICE, "reader", "editor", 404)
     call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE}, 404)
     put(DEVICE_TOKEN, op2, 1, 1, encrypted2, expected=404)
     old = uuid.uuid4()
