@@ -1,6 +1,8 @@
 //! Isolated synthetic TLS acceptance backend. Not a Delivery binary or production API.
 #[path = "../src/shared_book_postgres.rs"]
 mod storage;
+#[path = "../src/shared_book_secure_http.rs"]
+mod secure_http;
 
 use axum::{Router, Json, body::Bytes, extract::{DefaultBodyLimit, Path, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header}, middleware::{self, Next},
@@ -122,6 +124,7 @@ async fn main() {
         .route("/v1/books/{book}/members/{member}",post(member).layer(DefaultBodyLimit::max(1024)))
         .layer(DefaultBodyLimit::max(MAX))
         .layer(middleware::from_fn_with_state(app.clone(),guard)).with_state(app);
+    let routes=routes.merge(secure_http::router().await);
     let listener=tokio::net::TcpListener::bind("127.0.0.1:18971").await.expect("CI loopback");
     axum::serve(listener,routes).await.expect("CI API");
 }
