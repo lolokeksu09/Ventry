@@ -74,6 +74,23 @@ jobs:
           openssl rand -hex 32 > "$RUNNER_TEMP/delivery-signing-key"
           printf 'DELIVERY_SIGNING_KEY_FILE=%s\n' "$RUNNER_TEMP/delivery-signing-key" >> "$GITHUB_ENV"
           printf 'DELIVERY_DB_CONFIG_FILE=%s\nDELIVERY_ADMIN_TOKEN_FILE=%s\n' "$RUNNER_TEMP/delivery-db.conf" "$RUNNER_TEMP/delivery-admin-token" >> "$GITHUB_ENV"
+      - name: Test shared book in separate PostgreSQL CI database and restart
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -hex 32)"
+          db() { docker exec -i ventry-delivery-service-ci psql -X -U postgres -v ON_ERROR_STOP=1 "$@"; }
+          db -d postgres -c 'CREATE DATABASE shared_book_ci'
+          db -d shared_book_ci < delivery/shared-book/001_ci_schema.sql
+          db -d shared_book_ci < delivery/shared-book/ci_fixture.sql
+          printf "CREATE ROLE shared_book_runtime LOGIN PASSWORD '%s' IN ROLE shared_book_api;\n" "$password" | db -d shared_book_ci
+          export SHARED_BOOK_TEST_DSN="host=127.0.0.1 port=55432 dbname=shared_book_ci user=shared_book_runtime password=$password sslmode=disable"
+          cargo test --locked --manifest-path delivery/service/Cargo.toml --test shared_book_postgres concurrent_rollback_and_revocation -- --ignored
+          docker restart ventry-delivery-service-ci
+          for i in $(seq 1 60); do
+            if docker exec ventry-delivery-service-ci pg_isready -h 127.0.0.1 -U postgres -d shared_book_ci; then break; fi
+            sleep 1
+          done
+          cargo test --locked --manifest-path delivery/service/Cargo.toml --test shared_book_postgres durable_receipt_after_restart -- --ignored
       - name: Fetch exact published Raschet release and prepare Android verifier
         run: |
           set -euo pipefail
