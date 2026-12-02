@@ -24,7 +24,7 @@ fn rejection(code:&str)->Response {
  match code {
   "denied"=>error(StatusCode::NOT_FOUND,"unavailable"),
   "invalid"=>error(StatusCode::BAD_REQUEST,"invalid"),
-  "stale_revision"|"operation_mismatch"|"epoch_conflict"|"invite_conflict"|"device_conflict"|"already_enrolled"=>error(StatusCode::CONFLICT,code),
+  "stale_revision"|"operation_mismatch"|"epoch_conflict"|"role_conflict"|"invite_conflict"|"device_conflict"|"already_enrolled"=>error(StatusCode::CONFLICT,code),
   "capacity"=>error(StatusCode::SERVICE_UNAVAILABLE,"capacity"),
   _=>error(StatusCode::SERVICE_UNAVAILABLE,"unavailable"),
  }
@@ -132,6 +132,37 @@ async fn cancel(State(app):State<Shared>,Extension(c):Extension<Credential>,Path
  let Ok(r)=app.db.query_one("SELECT shared_book.cancel_invite($1,$2,$3)",&[&book,&&c.0[..],&transfer]).await else{return rejection("unavailable");};
  match r.try_get::<_,String>(0){Ok(s) if s=="ok"=>Json(json!({"status":"ok"})).into_response(),Ok(s)=>rejection(&s),Err(_)=>rejection("unavailable")}
 }
+async fn team_self(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>)->Response{
+ let Ok(r)=app.db.query_one("SELECT status,device,role,revision,epoch FROM shared_book.team_self($1,$2)",&[&book,&&c.0[..]]).await else{return rejection("unavailable");};
+ let Ok(s)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
+ if s!="ok"{return rejection(&s);}
+ match(r.try_get::<_,Uuid>(1),r.try_get::<_,String>(2),r.try_get::<_,i64>(3),r.try_get::<_,i64>(4)){
+  (Ok(device),Ok(role),Ok(revision),Ok(epoch))=>Json(json!({"device_id":device,"role":role,"revision":revision,"epoch":epoch})).into_response(),
+  _=>rejection("unavailable"),
+ }
+}
+async fn team_roster(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>)->Response{
+ let Ok(r)=app.db.query_one("SELECT status,revision,epoch,devices,invites FROM shared_book.team_roster($1,$2)",&[&book,&&c.0[..]]).await else{return rejection("unavailable");};
+ let Ok(s)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
+ if s!="ok"{return rejection(&s);}
+ match(r.try_get::<_,i64>(1),r.try_get::<_,i64>(2),r.try_get::<_,serde_json::Value>(3),r.try_get::<_,serde_json::Value>(4)){
+  (Ok(revision),Ok(epoch),Ok(devices),Ok(invites))=>Json(json!({"revision":revision,"epoch":epoch,"devices":devices,"invites":invites})).into_response(),
+  _=>rejection("unavailable"),
+ }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoleChange {operation_id:Uuid,expected_role:String,role:String}
+async fn team_role(State(app):State<Shared>,Extension(c):Extension<Credential>,Path((book,device)):Path<(Uuid,Uuid)>,Json(i):Json<RoleChange>)->Response{
+ let Ok(r)=app.db.query_one("SELECT shared_book.team_role($1,$2,$3,$4,$5,$6)",&[&book,&&c.0[..],&i.operation_id,&device,&i.expected_role,&i.role]).await else{return rejection("unavailable");};
+ match r.try_get::<_,String>(0){Ok(s) if s=="ok"=>Json(json!({"status":"ok"})).into_response(),Ok(s)=>rejection(&s),Err(_)=>rejection("unavailable")}
+}
+async fn team_audit(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>)->Response{
+ let Ok(r)=app.db.query_one("SELECT status,events FROM shared_book.team_audit($1,$2)",&[&book,&&c.0[..]]).await else{return rejection("unavailable");};
+ let Ok(s)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
+ if s!="ok"{return rejection(&s);}
+ match r.try_get::<_,serde_json::Value>(1){Ok(events)=>Json(json!({"events":events})).into_response(),Err(_)=>rejection("unavailable")}
+}
 pub async fn router()->Router{
  let (db,connection)=tokio_postgres::connect(&std::env::var("SHARED_BOOK_SECURE_DSN").expect("CI DSN required"),NoTls).await.expect("CI DB");
  tokio::spawn(async move{connection.await.expect("CI DB connection");});
@@ -140,6 +171,10 @@ pub async fn router()->Router{
  assert_eq!(r.get::<_,String>(1),"shared_book_secure_runtime");
  let app=Arc::new(App{db,slots:Arc::new(Semaphore::new(4))});
  Router::new()
+ .route("/v2/books/{book}/self",get(team_self))
+ .route("/v2/books/{book}/team",get(team_roster))
+ .route("/v2/books/{book}/team/{device}/role",post(team_role).layer(DefaultBodyLimit::max(1024)))
+ .route("/v2/books/{book}/team/audit",get(team_audit))
  .route("/v2/books/{book}/snapshot",get(read).put(write))
  .route("/v2/books/{book}/rotate",put(rotate))
  .route("/v2/books/{book}/invites",post(issue).layer(DefaultBodyLimit::max(4096)))

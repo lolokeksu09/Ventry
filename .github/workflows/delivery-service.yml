@@ -97,6 +97,8 @@ jobs:
           cargo test --locked --manifest-path delivery/service/Cargo.toml --test shared_book_postgres durable_receipt_after_restart -- --ignored
           db -d shared_book_ci < delivery/shared-book/ci_device_epochs_restart.sql
           db -d shared_book_ci < delivery/shared-book/ci_invites_restart.sql
+          db -d shared_book_ci < delivery/shared-book/004_ci_team.sql
+          db -d shared_book_ci < delivery/shared-book/ci_team_privileges.sql
           # Reuse the isolated database and credentials, not Delivery's live schema.
           export SHARED_OWNER_TOKEN="$(openssl rand -hex 32)"
           export SHARED_EDITOR_TOKEN="$(openssl rand -hex 32)"
