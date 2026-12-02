@@ -79,19 +79,34 @@ def main():
     receiver = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     transfer = uuid.uuid4()
     packet = wrap(transfer, DEVICE, sender, receiver)
+    proof = secrets.token_bytes(32)
+    challenge = receiver.public_key().encrypt(proof, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
     offer = {"transfer_id": str(transfer), "device_id": str(DEVICE),
              "invite_digest": sha(INVITE.encode()), "device_digest": sha(DEVICE_TOKEN.encode()),
-             "role": "editor", "epoch": 1, "packet_hex": packet.hex()}
+             "role": "editor", "epoch": 1, "packet_hex": packet.hex(),
+             "proof_digest": sha(proof.hex().encode()), "challenge_hex": challenge.hex()}
     encoded = json.dumps(offer).encode()
     call(ROOT + "/invites", DEVICE_TOKEN, "POST", encoded, {"Content-Type": "application/json"}, 404)
     call(ROOT + "/invites", OWNER_TOKEN, "POST", encoded, {"Content-Type": "application/json"})
     call(ROOT + "/claim", secrets.token_hex(32), "POST", b"", {"X-Invite-Token": INVITE}, 404)
-    returned, h = call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE})
-    assert returned == packet and h["X-Transfer-Id"] == str(transfer) and h["X-Key-Epoch"] == "1"
-    sender.public_key().verify(returned[526:], returned[:524], ec.ECDSA(hashes.SHA256()))
-    received = receiver.decrypt(returned[140:524], padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+    pending, _ = call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE})
+    offer_read = json.loads(pending)
+    assert offer_read == {"epoch":1,"transfer_id":str(transfer),"packet_hex":packet.hex(),"challenge_hex":challenge.hex()}
+    call(ROOT + "/snapshot", DEVICE_TOKEN, expected=404)
+    call(ROOT + "/self", DEVICE_TOKEN, expected=404)
+    call(ROOT + "/confirm", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE,"X-Enrollment-Proof":secrets.token_hex(32)}, 404)
+    call(ROOT + "/snapshot", DEVICE_TOKEN, expected=404)
+    sender.public_key().verify(packet[526:], packet[:524], ec.ECDSA(hashes.SHA256()))
+    oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
+    received = receiver.decrypt(packet[140:524], oaep)
     assert received == KEY
-    assert call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE})[0] == packet
+    decoded_proof = receiver.decrypt(bytes.fromhex(offer_read["challenge_hex"]), oaep)
+    assert decoded_proof == proof
+    headers = {"X-Invite-Token": INVITE, "X-Enrollment-Proof":decoded_proof.hex()}
+    returned, h = call(ROOT + "/confirm", DEVICE_TOKEN, "POST", b"", headers)
+    assert returned == packet and h["X-Transfer-Id"] == str(transfer) and h["X-Key-Epoch"] == "1"
+    assert call(ROOT + "/confirm", DEVICE_TOKEN, "POST", b"", headers)[0] == packet
+    assert json.loads(call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE})[0]) == offer_read
     op = uuid.uuid4()
     plain = b'{"synthetic":"ledger"}'
     encrypted = snapshot(KEY, op, 0, 1, plain)
@@ -154,6 +169,7 @@ def main():
     assert team("/team")["devices"][1] == {"device_id":str(DEVICE),"role":None,"revoked":True}
     role(OWNER_TOKEN, uuid.uuid4(), DEVICE, "reader", "editor", 404)
     call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE}, 404)
+    call(ROOT + "/confirm", DEVICE_TOKEN, "POST", b"", headers, 404)
     put(DEVICE_TOKEN, op2, 1, 1, encrypted2, expected=404)
     old = uuid.uuid4()
     put(OWNER_TOKEN, old, 3, 1, snapshot(KEY, old, 3, 1, b"old epoch"), expected=409)

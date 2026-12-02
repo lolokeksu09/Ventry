@@ -108,19 +108,34 @@ async fn rotate(State(app):State<Shared>,Extension(c):Extension<Credential>,Path
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Invite { transfer_id:Uuid,device_id:Uuid,invite_digest:String,device_digest:String,role:String,epoch:i64,packet_hex:String }
+struct Invite { transfer_id:Uuid,device_id:Uuid,invite_digest:String,device_digest:String,role:String,epoch:i64,packet_hex:String,proof_digest:String,challenge_hex:String }
 async fn issue(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>,Json(i):Json<Invite>)->Response{
  let (Some(invite),Some(device))=(digest(&i.invite_digest),digest(&i.device_digest)) else{return rejection("invalid");};
  if !(1054..=1212).contains(&i.packet_hex.len()){return rejection("invalid");}
  let Ok(packet)=hex::decode(&i.packet_hex) else{return rejection("invalid");};
- let Ok(r)=app.db.query_one("SELECT shared_book.issue_invite($1,$2,$3,$4,$5,$6,$7,$8,$9)",
- &[&book,&&c.0[..],&i.transfer_id,&i.device_id,&invite,&device,&i.role,&i.epoch,&packet]).await else{return rejection("unavailable");};
+ let Some(proof)=digest(&i.proof_digest) else{return rejection("invalid");};
+ if i.challenge_hex.len()!=768{return rejection("invalid");}
+ let Ok(challenge)=hex::decode(&i.challenge_hex) else{return rejection("invalid");};
+ let Ok(r)=app.db.query_one("SELECT shared_book.issue_confirmed_invite($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+ &[&book,&&c.0[..],&i.transfer_id,&i.device_id,&invite,&device,&i.role,&i.epoch,&packet,&proof,&challenge]).await else{return rejection("unavailable");};
  match r.try_get::<_,String>(0){Ok(s) if s=="ok"=>Json(json!({"status":"ok"})).into_response(),Ok(s)=>rejection(&s),Err(_)=>rejection("unavailable")}
 }
 async fn claim(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>,h:HeaderMap)->Response{
  let Some(invite)=single(&h,"x-invite-token").and_then(token) else{return rejection("invalid");};
- let Ok(r)=app.db.query_one("SELECT status,epoch,transfer,packet FROM shared_book.claim_invite($1,$2,$3)",
+ let Ok(r)=app.db.query_one("SELECT status,epoch,transfer,packet,challenge FROM shared_book.fetch_confirmed_invite($1,$2,$3)",
  &[&book,&&invite[..],&&c.0[..]]).await else{return rejection("unavailable");};
+ let Ok(status)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
+ if status!="ok"{return rejection(&status);}
+ match(r.try_get::<_,i64>(1),r.try_get::<_,Uuid>(2),r.try_get::<_,Vec<u8>>(3),r.try_get::<_,Vec<u8>>(4)){
+  (Ok(epoch),Ok(id),Ok(packet),Ok(challenge))=>Json(json!({"epoch":epoch,"transfer_id":id,"packet_hex":hex::encode(packet),"challenge_hex":hex::encode(challenge)})).into_response(),
+  _=>rejection("unavailable"),
+ }
+}
+async fn confirm(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>,h:HeaderMap)->Response{
+ let Some(invite)=single(&h,"x-invite-token").and_then(token) else{return rejection("invalid");};
+ let Some(proof)=single(&h,"x-enrollment-proof").and_then(token) else{return rejection("invalid");};
+ let Ok(r)=app.db.query_one("SELECT status,epoch,transfer,packet FROM shared_book.confirm_invite($1,$2,$3,$4)",
+ &[&book,&&invite[..],&&c.0[..],&&proof[..]]).await else{return rejection("unavailable");};
  let Ok(status)=r.try_get::<_,String>(0) else{return rejection("unavailable");};
  if status!="ok"{return rejection(&status);}
  match(r.try_get::<_,i64>(1),r.try_get::<_,Uuid>(2),r.try_get::<_,Vec<u8>>(3)){
@@ -179,6 +194,7 @@ pub async fn router()->Router{
  .route("/v2/books/{book}/rotate",put(rotate))
  .route("/v2/books/{book}/invites",post(issue).layer(DefaultBodyLimit::max(4096)))
  .route("/v2/books/{book}/claim",post(claim).layer(DefaultBodyLimit::max(1024)))
+ .route("/v2/books/{book}/confirm",post(confirm).layer(DefaultBodyLimit::max(1024)))
  .route("/v2/books/{book}/invites/{transfer}/cancel",post(cancel).layer(DefaultBodyLimit::max(1024)))
  .layer(DefaultBodyLimit::max(MAX))
  .layer(middleware::from_fn_with_state(app.clone(),guard)).with_state(app)
