@@ -176,9 +176,9 @@ async fn team_roster(State(app):State<Shared>,Extension(c):Extension<Credential>
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RoleChange {operation_id:Uuid,expected_role:String,role:String}
+struct RoleChange {operation_id:Uuid,expected_role:String,role:String,expected_role_version:i64}
 async fn team_role(State(app):State<Shared>,Extension(c):Extension<Credential>,Path((book,device)):Path<(Uuid,Uuid)>,Json(i):Json<RoleChange>)->Response{
- let Ok(r)=app.db.query_one("SELECT shared_book.team_role($1,$2,$3,$4,$5,$6)",&[&book,&&c.0[..],&i.operation_id,&device,&i.expected_role,&i.role]).await else{return rejection("unavailable");};
+ let Ok(r)=app.db.query_one("SELECT shared_book.team_role_checked($1,$2,$3,$4,$5,$6,$7)",&[&book,&&c.0[..],&i.operation_id,&device,&i.expected_role,&i.role,&i.expected_role_version]).await else{return rejection("unavailable");};
  match r.try_get::<_,String>(0){Ok(s) if s=="ok"=>Json(json!({"status":"ok"})).into_response(),Ok(s)=>rejection(&s),Err(_)=>rejection("unavailable")}
 }
 async fn team_audit(State(app):State<Shared>,Extension(c):Extension<Credential>,Path(book):Path<Uuid>)->Response{

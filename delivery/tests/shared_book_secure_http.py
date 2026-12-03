@@ -126,8 +126,8 @@ def main():
     def team(path, token=OWNER_TOKEN, expected=200):
         body, _ = call(ROOT + path, token, expected=expected)
         return json.loads(body) if expected == 200 else None
-    def role(token, op, device, before, after, expected=200):
-        data = json.dumps({"operation_id": str(op), "expected_role": before, "role": after}).encode()
+    def role(token, op, device, before, after, expected=200, version=0):
+        data = json.dumps({"operation_id": str(op), "expected_role": before, "role": after, "expected_role_version": version}).encode()
         call(ROOT + f"/team/{device}/role", token, "POST", data, {"Content-Type":"application/json"}, expected)
     assert team("/self")["role"] == "owner"
     assert team("/self", DEVICE_TOKEN)["role"] == "editor"
@@ -135,8 +135,8 @@ def main():
     team("/team/audit", DEVICE_TOKEN, 404)
     roster = team("/team")
     assert roster["devices"] == [
-        {"device_id":str(OWNER),"role":"owner","revoked":False},
-        {"device_id":str(DEVICE),"role":"editor","revoked":False}]
+        {"device_id":str(OWNER),"role":"owner","revoked":False,"role_version":0},
+        {"device_id":str(DEVICE),"role":"editor","revoked":False,"role_version":0}]
     assert len(roster["invites"]) == 1
     assert set(roster["invites"][0]) == {"transfer_id","device_id","role","epoch","expires_at","status"}
     assert roster["invites"][0]["status"] == "claimed"
@@ -152,10 +152,16 @@ def main():
     denied = uuid.uuid4()
     put(DEVICE_TOKEN, denied, 1, 1, snapshot(KEY, denied, 1, 1, b"reader write"), expected=404)
     upgrade = uuid.uuid4()
-    role(OWNER_TOKEN, upgrade, DEVICE, "reader", "editor")
+    role(OWNER_TOKEN, upgrade, DEVICE, "reader", "editor", version=1)
     # Delayed replay of prior operation never reverses a newer decision.
     role(OWNER_TOKEN, change, DEVICE, "editor", "reader")
     assert team("/self", DEVICE_TOKEN)["role"] == "editor"
+    # ABA: editor -> reader -> editor. A never-executed delayed command
+    # with the original editor generation must not demote again.
+    role(OWNER_TOKEN, uuid.uuid4(), DEVICE, "editor", "reader", 409, version=0)
+    role(OWNER_TOKEN, change, DEVICE, "editor", "reader", 409, version=2)
+    assert team("/self", DEVICE_TOKEN)["role"] == "editor"
+    assert team("/team")["devices"][1]["role_version"] == 2
     events = team("/team/audit")["events"]
     assert len(events) == 2 and {v["operation_id"] for v in events} == {str(change),str(upgrade)}
     assert all(set(v) == {"operation_id","actor_id","device_id","before_role","after_role","changed_at"} for v in events)
@@ -209,7 +215,7 @@ def main():
     call(ROOT+"/key",OWNER_TOKEN,expected=404)
     call(ROOT + "/snapshot", DEVICE_TOKEN, expected=404)
     team("/self", DEVICE_TOKEN, 404)
-    assert team("/team")["devices"][1] == {"device_id":str(DEVICE),"role":None,"revoked":True}
+    assert team("/team")["devices"][1] == {"device_id":str(DEVICE),"role":None,"revoked":True,"role_version":2}
     role(OWNER_TOKEN, uuid.uuid4(), DEVICE, "reader", "editor", 404)
     call(ROOT + "/claim", DEVICE_TOKEN, "POST", b"", {"X-Invite-Token": INVITE}, 404)
     call(ROOT + "/confirm", DEVICE_TOKEN, "POST", b"", headers, 404)
