@@ -16,7 +16,7 @@ BEGIN
  IF (SELECT status FROM shared_book.team_self(book,employee_token)) IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'active employee denied'; END IF;
  DELETE FROM shared_book.book_license WHERE book_id=book;
  IF (SELECT status FROM shared_book.team_self(book,token)) IS DISTINCT FROM 'denied' THEN RAISE EXCEPTION 'unbound book accepted'; END IF;
- INSERT INTO shared_book.book_license VALUES(book,sub,install,1);
+ IF NOT shared_book.bind_activated_book(book,token,sub,install,sha256('synthetic refresh'::bytea)) THEN RAISE EXCEPTION 'restore fixture binding failed'; END IF;
  UPDATE delivery.subscription SET valid_until=clock_timestamp()-interval '1 second' WHERE id=sub;
  IF (SELECT status FROM shared_book.secure_read(book,token)) IS DISTINCT FROM 'denied' OR
     (SELECT status FROM shared_book.team_roster(book,token)) IS DISTINCT FROM 'denied' OR
