@@ -122,9 +122,14 @@ jobs:
           export SHARED_BOOK_TEST_CA="$tls/server.pem"
           # Real Delivery subscription schema in the isolated CI database.
           db -d shared_book_ci < delivery/migrations/001_subscriptions.sql
+          # delivery_api is a cluster role already created in the Delivery DB.
+          db -d shared_book_ci < delivery/migrations/003_projects.sql
+          db -d shared_book_ci < delivery/migrations/004_activation.sql
           db -d shared_book_ci < delivery/shared-book/008_ci_license_authority.sql
+          db -d shared_book_ci < delivery/shared-book/009_ci_activation_authority.sql
           db -d shared_book_ci < delivery/shared-book/ci_license_fixture.sql
           db -d shared_book_ci < delivery/shared-book/ci_license_authority_test.sql
+          db -d shared_book_ci < delivery/shared-book/ci_activation_authority_test.sql
           cargo build --locked --manifest-path delivery/service/Cargo.toml --example shared_book_ci_api
           delivery/service/target/debug/examples/shared_book_ci_api > "$RUNNER_TEMP/shared-book-ci.log" 2>&1 &
           api_pid=$!
