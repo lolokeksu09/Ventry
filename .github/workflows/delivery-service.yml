@@ -99,6 +99,8 @@ jobs:
           db -d shared_book_ci < delivery/shared-book/ci_invites_restart.sql
           db -d shared_book_ci < delivery/shared-book/004_ci_team.sql
           db -d shared_book_ci < delivery/shared-book/ci_team_privileges.sql
+          db -d shared_book_ci < delivery/shared-book/005_ci_confirmed_enrollment.sql
+          db -d shared_book_ci < delivery/shared-book/ci_confirmed_privileges.sql
           # Reuse the isolated database and credentials, not Delivery's live schema.
           export SHARED_OWNER_TOKEN="$(openssl rand -hex 32)"
           export SHARED_EDITOR_TOKEN="$(openssl rand -hex 32)"
