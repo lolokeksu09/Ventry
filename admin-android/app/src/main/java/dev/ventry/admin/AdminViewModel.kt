@@ -88,6 +88,10 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
             publish(owner){it.copy(error=true,message="Не удалось открыть сохранённое подключение. Повторите разблокировку или настройте вход заново.")}
             return@task
         }
+        if(profile!=null && (saved.origin!=SshProfile.ORIGIN || saved.ca==null)){
+            publish(owner){it.copy(error=true,message="Для встроенного SSH нужен сохранённый локальный адрес с сертификатом. Откройте настройку подключения.")}
+            return@task
+        }
         connectInternal(owner,saved.origin,saved.key,saved.ca,profile!=null,profile?:saved.tunnel)
     }
     fun forgetConnection()=task { owner->
