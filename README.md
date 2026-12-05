@@ -1,8 +1,14 @@
 # Ventry
 
-> [Единый план и состояние](docs/ECOSYSTEM-STATUS.md) · [Аудит](docs/ECOSYSTEM-AUDIT-2026-11-28.md) · [Эксплуатация Delivery](docs/DELIVERY-OPERATIONS.md) · [Расчёт](https://github.com/lolokeksu09/dolg-book).
+[![Ventry — каталог цифровых проектов](site/og-cover.png)](https://ventrylab.top/)
 
-Ventry — корпоративный сайт и каталог цифровых проектов. Первый продукт — «Расчёт», Android-книга долгов для небольшого магазина. На сайте можно попробовать демо на вымышленных данных.
+[Сайт Ventry](https://ventrylab.top/) · [Демо «Расчёта»](https://ventrylab.top/raschet/) · [История версий](https://ventrylab.top/releases/)
+
+Первый проект Ventry — [«Расчёт»](https://ventrylab.top/projects/raschet/), долговая книга для Android. Владелец магазина может посмотреть, кто сколько должен, записать оплату и проверить сроки возврата. В браузере эти действия можно попробовать на вымышленных записях. Как получить Android-версию, описано в [инструкции](https://ventrylab.top/docs/#get-app).
+
+## Навигация по репозиторию
+
+[Карта исходников](REPO_MAP.md) · [План и состояние проектов](docs/ECOSYSTEM-STATUS.md) · [Аудит](docs/ECOSYSTEM-AUDIT-2026-11-28.md)
 
 | Где работать | Назначение |
 |---|---|
