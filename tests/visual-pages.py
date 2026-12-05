@@ -589,6 +589,8 @@ try:
 
     load("/contact/?topic=support#request", 390, 844)
     assert js("return document.querySelector('#request-topic').value") == "support"
+    stored_before_draft = js("return [Object.entries(localStorage), Object.entries(sessionStorage)]")
+    js("performance.clearResourceTimings()")
     js("document.querySelector('#request-message').value='Проверка & ? #';document.querySelector('#request-message').dispatchEvent(new Event('input'))")
     assert js("""const href=document.querySelector('#request-mail').getAttribute('href');const query=new URLSearchParams(href.split('?')[1]);return query.get('body')==='Проверка & ? #' && query.get('subject')==='Ventry: вопрос или ошибка'""")
     assert js("return document.querySelector('#request-limit').textContent") == "14 / 800 символов"
@@ -599,8 +601,14 @@ try:
     js("document.querySelector('#request-topic').value='partner';document.querySelector('#request-topic').dispatchEvent(new Event('change'))")
     assert js("return document.querySelector('#request-fallback').hidden")
     assert js("return document.querySelector('#request-message').value") == "Проверка & ? #"
+    assert js("return [Object.entries(localStorage), Object.entries(sessionStorage)]") == stored_before_draft
+    assert js("""return performance.getEntriesByType('resource').filter(entry =>
+        ['fetch', 'xmlhttprequest', 'beacon'].includes(entry.initiatorType)).map(entry => entry.name)""") == []
     driver.refresh()
     assert js("return document.querySelector('#request-message').value") == ""
+    click_visible("request-privacy")
+    wait.until(lambda _: js("return location.pathname + location.hash") == "/privacy/#privacy-data")
+    assert driver.find_element(By.ID, "privacy-data").is_displayed()
     report["local_email_draft"] = "PASS"
     load("/contact/?topic=support&issue=update&message=SECRET#request",390,844)
     assert "Точный текст ошибки" in js("return document.querySelector('#request-message').value")
@@ -1059,7 +1067,17 @@ try:
     wait.until(lambda _: js("return document.querySelector('#client-count').textContent") == "4")
     assert js("return localStorage.getItem('dolgbook-v1-own')") == legacy
     assert js("return localStorage.getItem('dolgbook-v1-demo')") == legacy
+    js("document.querySelector('[data-view=clients]').click()")
+    click_visible("add-client")
+    driver.find_element(By.ID, "client-submit").click()
+    wait.until(lambda _: js("return document.querySelector('#client-count').textContent") == "5")
+    driver.refresh()
+    wait.until(lambda _: js("return document.querySelector('#client-count').textContent") == "4")
+    assert js("return localStorage.getItem('dolgbook-v1-own')") == legacy
+    assert js("return localStorage.getItem('dolgbook-v1-demo')") == legacy
+    report["demo_reload_preserves_legacy"] = "PASS"
     # A reversed guided payment must not continue to show a success result.
+    js("document.querySelector('[data-view=book]').click()")
     click_visible("demo-payment")
     click_visible("entry-submit")
     wait.until(lambda _: js("return !document.querySelector('#demo-result').hidden"))
