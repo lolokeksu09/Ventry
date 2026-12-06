@@ -10,8 +10,8 @@ android {
         applicationId = "dev.ventry.admin"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.9.0-alpha.1"
+        versionCode = 10
+        versionName = "0.10.0-alpha.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Android does not use the duplicate Java 9 OSGi bundle manifest.
