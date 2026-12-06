@@ -104,7 +104,6 @@ private fun Login(s:AdminState,vm:AdminViewModel){
     var ca by remember{mutableStateOf<X509Certificate?>(null)}
     var caStatus by remember{mutableStateOf("")}
     var manual by remember{mutableStateOf(false)}
-    var save by remember{mutableStateOf(false)}
     var requested by remember{mutableStateOf("")}
     var profile by remember{mutableStateOf<SshProfile?>(null)}
     var profileError by remember{mutableStateOf("")}
@@ -143,7 +142,6 @@ private fun Login(s:AdminState,vm:AdminViewModel){
     }
     fun backToLogin(){
         manual=false
-        save=false
         upgradeTunnel=false
         options=false
         profile=null
@@ -207,17 +205,17 @@ private fun Login(s:AdminState,vm:AdminViewModel){
                 }
                 item{
                     val address=if(guided) SshProfile.ORIGIN else server
-                    val https=address.trim().startsWith("https://")
-                    if(manual && secureDevice && https){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Checkbox(checked=save,onCheckedChange={save=it},enabled=enabled)
-                            Text("Запомнить подключение",Modifier.weight(1f),color=Muted)
-                        }
+                    val canRemember=secureDevice && address.trim().startsWith("https://")
+                    val canConnect=enabled && address.isNotBlank() && token.isNotBlank()
+                    fun connectOnce(){
+                        val key=token
+                        token=""
+                        vm.connect(address,key,ca)
                     }
-                    Action(if(guided)"Сохранить и войти" else "Войти",enabled && address.isNotBlank() && token.isNotBlank() && (!guided || (secureDevice && ca!=null)),"connect"){
-                        if((save || guided) && secureDevice && https)authenticate("save")
-                        else {val key=token;token="";vm.connect(address,key,ca)}
+                    Action(if(guided || canRemember)"Сохранить и войти" else "Войти",canConnect && (!guided || (canRemember && ca!=null)),"connect"){
+                        if(canRemember)authenticate("save") else connectOnce()
                     }
+                    if(manual && canRemember)TextButton(onClick={connectOnce()},enabled=canConnect){Text("Войти один раз")}
                     if(guided && !secureDevice)Text("Для сохранения подключения установите PIN или другую блокировку экрана.",color=Muted)
                     if(manual)TextButton(onClick={options=!options},enabled=enabled){Text(if(options)"Скрыть настройки сертификата" else "Настройки сертификата")}
                     TextButton(onClick={backToLogin()},enabled=enabled){Text("Назад")}
