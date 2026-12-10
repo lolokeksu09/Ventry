@@ -99,6 +99,12 @@ jobs:
           db -d shared_book_ci < delivery/shared-book/ci_invites_restart.sql
           db -d shared_book_ci < delivery/shared-book/004_ci_team.sql
           db -d shared_book_ci < delivery/shared-book/ci_team_privileges.sql
+          db -d shared_book_ci < delivery/shared-book/005_ci_confirmed_enrollment.sql
+          db -d shared_book_ci < delivery/shared-book/ci_confirmed_privileges.sql
+          db -d shared_book_ci < delivery/shared-book/006_ci_rotation_delivery.sql
+          db -d shared_book_ci < delivery/shared-book/ci_rotation_privileges.sql
+          db -d shared_book_ci < delivery/shared-book/007_ci_role_versions.sql
+          db -d shared_book_ci < delivery/shared-book/ci_role_versions_privileges.sql
           # Reuse the isolated database and credentials, not Delivery's live schema.
           export SHARED_OWNER_TOKEN="$(openssl rand -hex 32)"
           export SHARED_EDITOR_TOKEN="$(openssl rand -hex 32)"
@@ -114,6 +120,11 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
             -addext 'subjectAltName=IP:127.0.0.1' -keyout "$tls/server-key.pem" -out "$tls/server.pem" 2>/dev/null
           export SHARED_BOOK_TEST_CA="$tls/server.pem"
+          # Real Delivery subscription schema in the isolated CI database.
+          db -d shared_book_ci < delivery/migrations/001_subscriptions.sql
+          db -d shared_book_ci < delivery/shared-book/008_ci_license_authority.sql
+          db -d shared_book_ci < delivery/shared-book/ci_license_fixture.sql
+          db -d shared_book_ci < delivery/shared-book/ci_license_authority_test.sql
           cargo build --locked --manifest-path delivery/service/Cargo.toml --example shared_book_ci_api
           delivery/service/target/debug/examples/shared_book_ci_api > "$RUNNER_TEMP/shared-book-ci.log" 2>&1 &
           api_pid=$!
