@@ -1,8 +1,6 @@
 # E-07 — общая книга «Расчёта»
 
-На 3 декабря 2026 года в серверную ветку `main` вошёл этап [M-05a](https://github.com/lolokeksu09/Ventry/pull/137). Владелец может управлять устройствами и ролями в изолированном контуре SQL/HTTPS. [Серверный CI](https://github.com/lolokeksu09/Ventry/actions/runs/46916097461) проверяет этот контур на синтетических данных. Публичный запуск общей книги остаётся отдельным этапом.
-
-Регистрация и ротация ключей продолжаются в [#139](https://github.com/lolokeksu09/Ventry/pull/139), привязка к сессии активации Delivery — в [#141](https://github.com/lolokeksu09/Ventry/pull/141). [Android-клиент](https://github.com/lolokeksu09/dolg-book/pull/83) ведётся отдельно. Ниже приведены контракт и история этапов от M-01.
+На 10 декабря 2026 года регистрация и ротация ключей [#139](https://github.com/lolokeksu09/Ventry/pull/139) и привязка к сессии активации Delivery [#141](https://github.com/lolokeksu09/Ventry/pull/141) вошли в `main`. [Серверный CI](https://github.com/lolokeksu09/Ventry/actions/runs/48537279267) прошёл на изолированной PostgreSQL и HTTPS с синтетическими устройствами. Публичный запуск и проверка [Android-клиента](https://github.com/lolokeksu09/dolg-book/pull/83) на двух физических устройствах остаются отдельными этапами. Ниже приведены контракт и история этапов от M-01.
 
 ## Предлагаемый контракт
 
