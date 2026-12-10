@@ -61,13 +61,13 @@
           <h1 id="product-title" itemprop="name">Расчёт</h1>
         </div>
         <p class="product-lead">Знайте, кто должен вам деньги и сколько.</p>
-        <p class="product-description" itemprop="description">Записывайте покупки в долг, отмечайте частичные оплаты и сверяйте остаток каждого клиента. Познакомьтесь с возможностями Android-приложения на вымышленных данных в браузере.</p>
+        <p class="product-description" itemprop="description">Записывайте покупки в долг, отмечайте частичные оплаты и сверяйте остаток по каждому покупателю.</p>
         <div class="product-actions">
-          <a class="primary-button" href="/raschet/?demo=1">Попробовать демо <span class="arrow" aria-hidden="true"></span></a>
-          <a class="quiet-button" href="/contact/?topic=raschet#request">Узнать условия получения <span class="arrow" aria-hidden="true"></span></a>
+          <a class="primary-button" href="/raschet/?demo=1&amp;scenario=training">Пройти демо</a>
+          <a class="quiet-button" href="/contact/?topic=raschet&amp;purpose=first#request">Запросить Android-версию</a>
           <button class="quiet-button" type="button" data-copy-link hidden>Скопировать ссылку</button>
         </div>
-        <p class="preview-note">Без установки и регистрации. Вымышленные данные, сброс при перезагрузке.</p>
+        <p class="preview-note">В демо вы отметите оплату и увидите остаток. Данные вымышленные, установка не нужна.</p>
         <p class="product-release-route"><a href="/releases/#signed-candidate">Статус подписанного Android-кандидата ↗</a></p>
         <p class="share-status" role="status" aria-live="polite" data-copy-status></p>
         <div class="copy-fallback" hidden><label for="project-url">Скопируйте адрес вручную</label><input id="project-url" type="url" readonly value="https://ventrylab.top/projects/raschet/"></div>
@@ -105,9 +105,19 @@
           <p>Это иллюстрация расчёта, а не данные из приложения или текущего демо.</p>
         </figure>
       </div>
-      <h3 class="scenario-heading">Выберите задачу в интерактивном демо</h3>
-      <a class="text-link" href="/raschet/?demo=1&amp;scenario=training">Пройти обучение: оплата → история → статистика <span aria-hidden="true">↗</span></a>
-      <p class="scenario-intro">Каждая ссылка откроет нужный раздел или предложит действие. Изменения не сохраняются после перезагрузки.</p>
+      <section class="guided-demo" aria-labelledby="guided-demo-title">
+        <div>
+          <h3 id="guided-demo-title">Первая оплата в демо</h3>
+          <ol class="guided-demo-steps">
+            <li>Отметьте оплату</li>
+            <li>Найдите запись в истории</li>
+            <li>Проверьте статистику</li>
+          </ol>
+        </div>
+        <a class="primary-button" href="/raschet/?demo=1&amp;scenario=training">Пройти демо</a>
+      </section>
+      <h3 class="scenario-heading">Попробуйте другие задачи</h3>
+      <p class="scenario-intro">Откройте нужный раздел. Изменения сбросятся при перезагрузке.</p>
       <div class="scenario-grid">
         <article><h3>Записать долг</h3><p>Добавьте покупку в карточку клиента и проверьте остаток.</p><a class="text-link" href="/raschet/?demo=1&amp;scenario=debt">Добавить долг <span aria-hidden="true">↗</span></a></article>
         <article><h3>Отметить оплату</h3><p>Выберите клиента и посмотрите, как меняется остаток после возврата денег.</p><a class="text-link" href="/raschet/?demo=1&amp;scenario=payment">Принять оплату <span aria-hidden="true">↗</span></a></article>
@@ -130,7 +140,7 @@
       <p class="feature-source">Функции по исходникам Android-проекта. Доступность готовой сборки уточняйте у Ventry.</p>
     </section>
     <section class="android-gallery content-width" aria-labelledby="gallery-title">
-      <div class="gallery-intro"><p class="section-kicker">Интерфейс Android</p><h2 id="gallery-title">Книга и аналитика в интерфейсе Android.</h2><!-- REVIEW:product-gallery:START --><p>Архивные снимки от 25.11.2026: интерфейс ранней Android-сборки, а не кандидата 0.31.0-beta.12. На экранах — вымышленные записи. Нажмите на снимок, чтобы увеличить.</p><!-- REVIEW:product-gallery:END --></div>
+      <div class="gallery-intro"><p class="section-kicker">Интерфейс Android</p><h2 id="gallery-title">Книга и аналитика в интерфейсе Android.</h2><!-- REVIEW:product-gallery:START --><p>Архивные снимки от 25.11.2026: интерфейс ранней Android-сборки, а не кандидата 0.31.0-beta.36. На экранах — вымышленные записи. Нажмите на снимок, чтобы увеличить.</p><!-- REVIEW:product-gallery:END --></div>
       <div class="android-gallery-grid">
         <figure><a href="/images/raschet/android-book.webp" data-screen-preview aria-haspopup="dialog" aria-label="Увеличить снимок долговой книги"><img src="/images/raschet/android-book.webp" width="540" height="1200" alt="Долговая книга на Android: текущий остаток, действия и календарь" loading="lazy" decoding="async"></a><figcaption><strong>Долговая книга</strong><span>Общий остаток, быстрые действия и календарь записей.</span></figcaption></figure>
         <figure><a href="/images/raschet/android-statistics.webp" data-screen-preview aria-haspopup="dialog" aria-label="Увеличить снимок статистики магазина"><img src="/images/raschet/android-statistics.webp" width="540" height="1200" alt="Статистика магазина на Android: периоды, долг, должники и операции" loading="lazy" decoding="async"></a><figcaption><strong>Статистика магазина</strong><span>Сколько должны магазину и сколько вернули за выбранный период.</span></figcaption></figure>
@@ -157,12 +167,12 @@
         <article>
           <h3>Демо в браузере</h3>
           <p><strong>Для знакомства:</strong> вымышленные клиенты, фильтры книги, возврат долгов, история, графики и отчёты. Не нужны установка и регистрация. Изменения сбрасываются при перезагрузке, реальные данные и резервные копии не принимаются.</p>
-          <a class="primary-button" href="/raschet/?demo=1">Попробовать демо <span class="arrow" aria-hidden="true"></span></a>
+          <a class="primary-button" href="/raschet/?demo=1">Открыть демо</a>
         </article>
         <article>
           <h3>Приложение для Android</h3>
-          <!-- REVIEW:product-compat:START --><p><strong>Для рабочего учёта:</strong> реальные карточки и операции, планы возврата, архив, защита входа и резервные копии. Подписанный кандидат 0.31.0-beta.12 рассчитан на Android 8.0 и новее; проверка на физических устройствах ещё не подтверждена. <a href="/releases/#signed-candidate">Что изменилось</a> · <a href="/docs/#get-app">Порядок получения и обновления</a>.</p><!-- REVIEW:product-compat:END -->
-          <a class="primary-button" href="/contact/?topic=raschet#request">Запросить Android-версию <span class="arrow" aria-hidden="true"></span></a>
+          <!-- REVIEW:product-compat:START --><p><strong>Для рабочего учёта:</strong> реальные карточки и операции, планы возврата, архив, защита входа и резервные копии. Подписанный кандидат 0.31.0-beta.36 рассчитан на Android 8.0 и новее; проверка на физических устройствах ещё не подтверждена. <a href="/releases/#signed-candidate">Что изменилось</a> · <a href="/docs/#get-app">Порядок получения и обновления</a>.</p><!-- REVIEW:product-compat:END -->
+          <a class="primary-button" href="/contact/?topic=raschet&amp;purpose=first#request">Запросить Android-версию</a>
         </article>
       </div>
       <table class="product-comparison">

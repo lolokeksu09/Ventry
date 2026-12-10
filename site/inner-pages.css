@@ -354,6 +354,15 @@ html.ventry-js [data-knowledge-controls][hidden]{display:block!important;visibil
 .ledger-example-total dt{font-weight:600;color:var(--ventry-text)}
 .ledger-example-total dd{color:var(--ventry-green);font-size:clamp(25px,3.8vw,40px);line-height:1.2}
 .ledger-example>p{margin-top:10px;font-size:12px;color:var(--ventry-muted);line-height:1.5}
+.guided-demo{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:14px 28px;align-items:center;margin-top:24px;padding:clamp(16px,2.4vw,28px);border-inline-start:3px solid var(--ventry-green);background:var(--ventry-surface)}
+.guided-demo h3{font-size:clamp(20px,2.3vw,28px);line-height:1.25}
+.guided-demo-steps{display:flex;flex-wrap:wrap;gap:6px 26px;margin:10px 0 0;padding-inline-start:22px;color:var(--ventry-muted);font-size:14px;line-height:1.5}
+.guided-demo .primary-button{justify-self:start}
+@media(max-width:620px){
+ .guided-demo{grid-template-columns:minmax(0,1fr)}
+ .guided-demo-steps{display:block}
+ .guided-demo-steps li+li{margin-top:4px}
+}
 .scenario-heading{font:600 clamp(20px,2.3vw,28px)/1.3 var(--ventry-sans);letter-spacing:-.025em;margin-top:clamp(24px,4vw,44px)}
 .scenario-grid a:hover{color:var(--ventry-green)}
 .comparison-intro{max-width:66ch;color:var(--ventry-muted);font-size:15px;line-height:1.6;margin-top:14px}

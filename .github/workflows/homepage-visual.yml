@@ -110,7 +110,7 @@ jobs:
           assert not re.search(r'<link\b[^>]*href="/fonts/', html)
           assert 'src="/images/raschet/android-book.webp"' not in html
           html = html.replace('href="/projects/raschet/#gallery-title"','href="https://ventrylab.top/projects/raschet/#gallery-title"')
-          html = html.replace('href="/raschet/?demo=1"','href="https://ventrylab.top/raschet/?demo=1"')
+          html = re.sub(r'href="(/raschet/\?[^"]+)"', r'href="https://ventrylab.top\1"', html)
           html = html.replace('href="/contact/#request"','href="https://ventrylab.top/contact/#request"')
           Path('artifacts/Ventry-ui-audit.html').write_text(html,encoding='utf-8')
           PY
