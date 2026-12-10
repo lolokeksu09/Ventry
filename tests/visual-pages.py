@@ -114,10 +114,10 @@ try:
         ]
         assert not js("return !!document.querySelector('dialog, .chapter-strip')")
         assert len(driver.find_elements(By.CSS_SELECTOR, ".principle-list li")) == 3
-        assert js("return document.querySelector('.opening-actions a.hero-primary').pathname") == "/projects/"
+        assert js("return document.querySelector('.opening-actions a.hero-primary').getAttribute('href')") == "#projects"
         assert js("return !!document.querySelector('#projects .demo-note')")
         assert js("""const org=document.querySelector('footer[itemtype="https://schema.org/Organization"]');return !!org && org.querySelector('[itemprop="name"]').textContent==='Ventry' && org.querySelector('[itemprop="email"]').href.startsWith('mailto:')""")
-        assert js("return document.querySelector('.opening-actions a.hero-secondary').getAttribute('href')") == "/raschet/?demo=1"
+        assert js("return document.querySelector('.opening-actions a.hero-secondary').getAttribute('href')") == "/raschet/?demo=1&scenario=training"
         if width > 620:
             assert js("""return document.querySelector('.identity-object').getBoundingClientRect().left >
                 document.querySelector('.opening-content').getBoundingClientRect().right"""), width
@@ -176,6 +176,13 @@ try:
         assert js("""const section=document.querySelector('section[aria-labelledby="subscription-title"]');return [...section.querySelectorAll('dt,dd')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1 && r.width>0})"""), "Subscription content overflows viewport"
 
         assert js("return [...document.querySelectorAll('.scenario-grid a')].map(a=>new URL(a.href).searchParams.get('scenario'))") == ["debt","payment","deadlines","history","calendar","statistics"]
+        assert js("return [...document.querySelectorAll('.guided-demo-steps li')].map(e=>e.textContent)") == [
+            "Отметьте оплату", "Найдите запись в истории", "Проверьте статистику",
+        ]
+        assert js("""return [...document.querySelectorAll('.product-actions .primary-button, .guided-demo .primary-button')].every(a=>{
+            const u=new URL(a.href),r=a.getBoundingClientRect();
+            return u.pathname==='/raschet/'&&u.searchParams.get('demo')==='1'&&u.searchParams.get('scenario')==='training'&&r.height>=44&&r.left>=0&&r.right<=innerWidth;
+        })""")
         screenshots = driver.find_elements(By.CSS_SELECTOR, ".android-gallery-grid img")
         assert len(screenshots) == 3
         js("document.querySelectorAll('.android-gallery-grid img').forEach(img => img.loading = 'eager')")
@@ -225,7 +232,10 @@ try:
         assert len(driver.find_elements(By.CSS_SELECTOR, ".work-summary")) == 0
         assert js("return document.querySelector('.demo-boundary-grid article:first-child a').pathname") == "/raschet/"
         assert js("return document.querySelector('.demo-boundary-grid article:last-child a.primary-button').pathname") == "/contact/"
-        assert js("return document.querySelector('.demo-boundary-grid article:last-child a.primary-button').search") == "?topic=raschet"
+        assert js("""return [...document.querySelectorAll('.product-actions a.quiet-button, .demo-boundary-grid article:last-child a.primary-button')].every(a=>{
+            const u=new URL(a.href);
+            return u.pathname==='/contact/'&&u.searchParams.get('topic')==='raschet'&&u.searchParams.get('purpose')==='first'&&u.hash==='#request';
+        })""")
         assert not js("return !!document.querySelector('.product-next')")
         assert js("return document.querySelector('#next-title').closest('.demo-boundary') !== null")
         js("""document.querySelector('.faq-list summary').click()""")
@@ -263,6 +273,8 @@ try:
             capture(f"ui-{label}-product-story.png")
             js("document.querySelector('.scenario-heading').scrollIntoView({block:'start',behavior:'instant'})")
             capture(f"ui-{label}-product-scenarios.png")
+            js("document.querySelector('.guided-demo').scrollIntoView({block:'center',behavior:'instant'})")
+            capture(f"ui-{label}-product-guided-demo.png")
             js("document.querySelector('.product-comparison').scrollIntoView({block:'start',behavior:'instant'})")
             capture(f"ui-{label}-product-comparison.png")
             js("window.scrollTo({top:0,behavior:'instant'})")
@@ -642,6 +654,11 @@ try:
         assert js("return document.querySelector(\'#request-purpose-group\').hidden")
         assert js("""return new URLSearchParams(document.querySelector(\'#request-mail\').getAttribute(\'href\').split(\'?\')[1]).get(\'body\')===\'\'""")
     report["apk_request_purpose"] = "PASS"
+    load("/projects/raschet/",390,844)
+    driver.find_element(By.CSS_SELECTOR, ".product-actions a.quiet-button").click()
+    wait.until(lambda _: js("return document.querySelector('#request-purpose')?.value") == "first")
+    assert js("return location.pathname==='/contact/' && location.hash==='#request'")
+    assert js("return document.querySelector('#request-help').hash") == "#get-app"
     load("/contact/?topic=raschet&purpose=update#request",390,844)
     assert js("return document.querySelector('#request-help').hash") == "#update-error"
     assert js("return !document.querySelector('#request-template').disabled")
@@ -843,7 +860,8 @@ try:
     assert js("return document.querySelector('#scenario-panel').hidden && !document.querySelector('dialog[open]')")
     report["demo_scenarios"] = "PASS"
     # Voluntary three-step training: actual ledger operation, exact history row, same client's statistics.
-    driver.get(BASE + "/raschet/?demo=1&scenario=training")
+    load("/",390,844)
+    driver.find_element(By.CSS_SELECTOR, ".opening-actions a.hero-secondary").click()
     wait.until(lambda _: js("return !document.querySelector('#training-panel').hidden"))
     assert js("return document.querySelector('#training-progress').textContent") == "Шаг 1 из 3"
     assert js("return !document.querySelector('dialog[open]')")
