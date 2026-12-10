@@ -306,10 +306,11 @@ private fun Secondary(label:String,enabled:Boolean=true,onClick:()->Unit){
     OutlinedButton(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth()){Text(label)}
 }
 @Composable
-private fun Choice(options:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit,enabled:Boolean){
+private fun Choice(options:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit,enabled:Boolean,tag:String=""){
     var expanded by remember{mutableStateOf(false)}
     Box{
-        OutlinedButton(onClick={expanded=true},enabled=enabled && options.isNotEmpty(),modifier=Modifier.fillMaxWidth()){
+        OutlinedButton(onClick={expanded=true},enabled=enabled && options.isNotEmpty(),
+            modifier=Modifier.fillMaxWidth().then(if(tag.isEmpty())Modifier else Modifier.testTag(tag))){
             Text(options.firstOrNull{it.first==selected}?.second ?: "Выбрать")
         }
         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){options.forEach{(key,title)->
@@ -374,6 +375,8 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
     var search by remember(p.code,s.deskQuery){mutableStateOf(s.deskQuery)};var filter by remember(p.code,s.deskFilter){mutableStateOf(s.deskFilter)}
     var creating by remember(p.code){mutableStateOf(false)}
     var customer by remember(p.code){mutableStateOf(Contract.newId())};var subscription by remember(p.code){mutableStateOf(Contract.newId())}
+    var customerName by remember(p.code){mutableStateOf("")}
+    var showIds by remember(p.code){mutableStateOf(false)}
     var openId by remember(p.code){mutableStateOf("")}
     var planCode by remember(p.code){mutableStateOf("")};var price by remember(p.code){mutableStateOf("")};var confirmPlan by remember(p.code){mutableStateOf(false)}
     Column{
@@ -409,9 +412,16 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
                         if(filter=="expiring")Text(if(s.serverDesk)"Серверная очередь по сроку окончания." else "Очередь по загруженным страницам.",color=Muted,fontSize=12.sp)
                         Secondary(if(creating)"Свернуть" else "Создать подписку",!s.busy){creating=!creating}
                         if(creating)Panel{
-                            Field("ID клиента",customer,{customer=it},!s.busy,"customer_id");Field("ID подписки",subscription,{subscription=it},!s.busy,"subscription_id")
-                            Secondary("Новые UUID",!s.busy){customer=Contract.newId();subscription=Contract.newId()}
-                            Action("Создать",!s.busy,"create_subscription"){vm.createSubscription(subscription,customer)}
+                            Field("Имя клиента или магазина",customerName,{customerName=it.take(80)},!s.busy,"new_customer_name")
+                            TextButton(onClick={showIds=!showIds},enabled=!s.busy){Text(if(showIds)"Скрыть идентификаторы" else "Идентификаторы")}
+                            if(showIds){
+                                Field("ID клиента",customer,{customer=it},!s.busy,"customer_id")
+                                Field("ID подписки",subscription,{subscription=it},!s.busy,"subscription_id")
+                                Secondary("Новые идентификаторы",!s.busy){customer=Contract.newId();subscription=Contract.newId()}
+                            }
+                            Action("Создать и открыть лицензию",!s.busy,"create_subscription"){
+                                vm.createSubscription(subscription,customer,customerName)
+                            }
                         }
                         Field("Открыть по UUID",openId,{openId=it},!s.busy,"open_subscription_id");Action("Открыть",!s.busy && openId.isNotBlank(),"open_subscription"){vm.select(openId)}
                     }
@@ -462,17 +472,20 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
 @Composable
 private fun Detail(s:AdminState,vm:AdminViewModel){
     val sub=checkNotNull(s.selected);val context=LocalContext.current
-    var action by remember(sub.id){mutableStateOf(if(sub.status in listOf("not_started","awaiting_activation"))"activation" else "history")};var planCode by remember(sub.id){mutableStateOf("")};var price by remember(sub.id){mutableStateOf("")}
-    var paymentId by remember(sub.id){mutableStateOf(Contract.newId())};var bindId by remember(sub.id){mutableStateOf(Contract.newId())}
+    var action by remember(sub.id){mutableStateOf(if(sub.status in listOf("not_started","awaiting_activation"))"activation" else "history")}
+    var planCode by remember(sub.id){mutableStateOf("")}
+    var bindId by remember(sub.id){mutableStateOf(Contract.newId())}
     var device by remember(sub.id){mutableStateOf("")};var confirm by remember(sub.id){mutableStateOf("")};var revokeId by remember(sub.id){mutableStateOf("")}
     val plan=s.plans.firstOrNull{it.enabled && it.code==planCode}
     val savedName=if(s.serverDesk)s.customerCard?.name else s.labels[sub.customerId]
+    val customerTitle=savedName ?: "Клиент "+sub.customerId.take(8)
+    val projectTitle=s.project?.name ?: sub.product
     var label by remember(sub.customerId,savedName){mutableStateOf(savedName.orEmpty())}
     var paymentDays by remember(sub.id){mutableStateOf<Int?>(null)}
     var issueRelease by remember(sub.id){mutableStateOf<ApprovedRelease?>(null)}
     LazyColumn(Modifier.fillMaxSize().testTag("subscription_detail"),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{PendingPanel(s,vm);Panel{
-            Heading(savedName ?: "Клиент "+sub.customerId.take(8))
+            Heading(customerTitle)
             Fact("Статус",Contract.status(sub.status));Fact("Срок доступа",SubscriptionDesk.date(sub.validUntil))
             Fact("Тариф",Contract.period(sub.effectivePlan))
             Field("Имя или название магазина",label,{label=it.take(80)},!s.busy,"customer_label")
@@ -502,39 +515,55 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
         when(action){
             "grant"->item{Panel{
                 Heading("Подтверждение оплаты")
-                Choice(s.plans.filter{it.enabled}.map{it.code to (Contract.period(it.code)+" · "+Contract.money(it.kopecks))},planCode,{
-                    planCode=it;price=java.math.BigDecimal.valueOf(s.plans.first{p->p.code==it}.kopecks,2).toPlainString()
-                },!s.busy && s.pending==null)
-                Field("Получено, ₽",price,{price=it},!s.busy && s.pending==null,numeric=true);Fact("ID операции",paymentId)
-                Text("Подтверждение не списывает деньги. После сбоя используйте сохранённый ID.",color=Muted,fontSize=12.sp)
-                Action("Подтвердить начисление",!s.busy && s.pending==null && plan!=null && price.isNotBlank()){confirm="grant"}
-                Secondary("Новый ID для другого платежа",!s.busy && s.pending==null){paymentId=Contract.newId()}
+                Choice(s.plans.filter{it.enabled}.map{it.code to (Contract.period(it.code)+" · "+Contract.money(it.kopecks))},
+                    planCode,{planCode=it},!s.busy && s.pending==null,"payment_plan")
+                plan?.let { Fact("К начислению",Contract.money(it.kopecks)) }
+                Action("Подтвердить начисление",!s.busy && s.pending==null && plan!=null,"confirm_payment"){confirm="grant"}
             }}
             "bind"->item{Panel{
                 Heading(if(sub.installation==null)"Привязка" else "Перенос устройства");Field("Новый ID установки",device,{device=it},!s.busy);Fact("ID операции",bindId)
                 Secondary("Новый ID операции",!s.busy){bindId=Contract.newId()};Action("Сохранить привязку",!s.busy && device.isNotBlank()){confirm="bind"}
             }}
             "activation"->{
+                val now=Instant.now()
+                val pendingCode=s.activations.firstOrNull{it.isPending(now)}
+                val issued=s.activation?.takeIf{it.id==pendingCode?.id}
+                val paymentPending=s.pending?.subscription==sub.id
+                val canIssuePaid=sub.status in listOf("active","awaiting_activation")
+                val canIssueTrial=sub.status=="not_started" && sub.installation==null && s.plans.any{it.code=="trial" && it.enabled}
                 item{Panel{
-                    Heading("Активация лицензии")
-                    Text("Код действует 24 часа. Пробный период начинается при первой активации. Платный код использует существующий оплаченный срок.",color=Muted)
-                    Action("Выдать оплаченный код",!s.busy && sub.status in listOf("active","awaiting_activation")){confirm="activation"}
-                    Action("Выдать 7 дней",!s.busy && sub.status=="not_started" && sub.installation==null && s.plans.any{it.code=="trial" && it.enabled},"issue_trial"){confirm="trial_activation"}
-                    s.activation?.let{a->
-                        Fact("Истекает",a.expires)
-                        Text(a.code,color=Leaf,fontSize=13.sp)
-                        Action("Поделиться кодом",!s.busy){
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{
-                                type="text/plain";putExtra(Intent.EXTRA_TEXT,"Код активации "+(s.project?.name ?: sub.product)+": "+a.code)
-                            },"Передать код"))
+                    Heading("Лицензия для клиента")
+                    if(pendingCode!=null){
+                        Text(if(issued==null)"Есть неиспользованный код" else "Код готов к отправке",color=Leaf,
+                            modifier=Modifier.testTag("activation_status"))
+                        Fact("Действует до",SubscriptionDesk.date(pendingCode.expires))
+                        issued?.let{a->
+                            Text(a.code,color=Leaf,fontSize=13.sp)
+                            Action("Поделиться кодом",!s.busy,"share_activation"){
+                                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{
+                                    type="text/plain"
+                                    putExtra(Intent.EXTRA_TEXT,"Код активации $projectTitle: ${a.code}\nДействует до ${SubscriptionDesk.date(a.expires)}.")
+                                },"Передать код"))
+                            }
+                        }
+                    }else if(paymentPending){
+                        Text("Сначала проверьте незавершённое начисление для этой подписки.",color=Muted)
+                    }else{
+                        if(canIssuePaid)Action("Выдать код на оплаченный срок",!s.busy,"issue_paid"){confirm="activation"}
+                        if(canIssueTrial)Action("Выдать пробный доступ на 7 дней",!s.busy,"issue_trial"){confirm="trial_activation"}
+                        if(!canIssuePaid && s.plans.any{it.enabled && it.kopecks>0}){
+                            Secondary("Подтвердить оплату",!s.busy && s.pending==null){action="grant"}
+                        }else if(!canIssuePaid && !canIssueTrial){
+                            Text("Для этой подписки пока нет доступного тарифа.",color=Muted)
                         }
                     }
-                    Text("Для активации нужен лицензируемый APK. Зарегистрированная сборка выдачи может отличаться от тестового лицензируемого кандидата.",color=Muted,fontSize=12.sp)
+                    Text("Для активации клиенту нужен APK с поддержкой лицензий.",color=Muted,fontSize=12.sp)
+                    Secondary("Обновить статус",!s.busy){vm.refresh()}
                 }}
                 items(s.activations,key={it.id}){a->Panel{
-                    Heading(if(a.consumed)"Активирован" else if(a.revoked)"Отозван" else if(a.trial)"Пробный код" else "Код активации")
-                    Fact("До",a.expires);Fact("ID",a.id)
-                    if(!a.consumed && !a.revoked)Secondary("Отозвать код",!s.busy){revokeId=a.id;confirm="revoke_activation"}
+                    Heading(if(a.consumed)"Активирован" else if(a.revoked)"Отозван" else if(!a.isPending(now))"Истёк" else if(a.trial)"Пробный код" else "Код активации")
+                    Fact("До",SubscriptionDesk.date(a.expires))
+                    if(a.isPending(now))Action("Отозвать код",!s.busy,"revoke_activation"){revokeId=a.id;confirm="revoke_activation"}
                 }}
             }
             "download"->{
@@ -599,7 +628,24 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
     if(confirm.isNotEmpty()){
         val kind=confirm
         val title=when(kind){"grant"->"Подтвердить оплату?";"bind"->"Сохранить устройство?";"activation"->"Выдать код?";"trial_activation"->"Выдать пробный доступ?";"revoke_activation"->"Отозвать код?";else->"Отозвать ссылку?"}
-        val message=when(kind){"grant"->"Подтверждайте только полученную сумму или пробный доступ."; "bind"->"Срок не изменится. Старое устройство перестанет быть текущим.";"activation"->"Код может перенести подписку на новое устройство. Оплаченный срок сохранится.";"trial_activation"->"Однократные семь дней начнутся после активации.";"revoke_activation"->"Неиспользованный код перестанет работать.";else->"Ссылка и оставшиеся попытки скачивания перестанут работать."}
-        Confirm(title,message,{confirm=""},{confirm="";when(kind){"grant"->plan?.let{vm.confirmPayment(it,price,paymentId)};"bind"->vm.bind(bindId,device);"activation"->vm.issueActivation(false);"trial_activation"->vm.issueActivation(true);"revoke_activation"->vm.revokeActivation(revokeId);else->vm.revoke(revokeId)}})
+        val message=when(kind){
+            "grant"->plan?.let{"$customerTitle · ${Contract.period(it.code)} · ${Contract.money(it.kopecks)}. Подтвердите полученную сумму или пробный доступ."}.orEmpty()
+            "bind"->"Оплаченный срок сохранится. Текущим станет новое устройство."
+            "activation"->"$customerTitle · $projectTitle. Код действует 24 часа. Активация на другом устройстве перенесёт подписку с сохранением оплаченного срока."
+            "trial_activation"->"$customerTitle · $projectTitle. Код действует 24 часа. Пробные 7 дней начнутся после активации."
+            "revoke_activation"->"Неиспользованный код перестанет работать."
+            else->"Ссылка и оставшиеся попытки скачивания перестанут работать."
+        }
+        Confirm(title,message,{confirm=""},{
+            confirm=""
+            when(kind){
+                "grant"->plan?.let{vm.confirmPayment(it);planCode=""}
+                "bind"->vm.bind(bindId,device)
+                "activation"->vm.issueActivation(false)
+                "trial_activation"->vm.issueActivation(true)
+                "revoke_activation"->vm.revokeActivation(revokeId)
+                else->vm.revoke(revokeId)
+            }
+        })
     }
 }

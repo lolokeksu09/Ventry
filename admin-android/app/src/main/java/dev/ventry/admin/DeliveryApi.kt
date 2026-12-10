@@ -157,8 +157,11 @@ class DeliveryApi(origin: String, private val token: String, private val staging
     }
     suspend fun grant(id: String,event: String,plan: Plan,amount: Long) {
         require(plan.enabled && plan.kopecks == amount && plan.code in Contract.periods) { "Сумма должна соответствовать тарифу" }
-        request(sub(id)+"/grant",objectOf("event_id" to Contract.uuid(event),"plan" to plan.code,
-            "confirmed_kopecks" to amount,"confirmed" to true))
+        val eventId=Contract.uuid(event)
+        val receipt=JSONObject(request(sub(id)+"/grant",objectOf("event_id" to eventId,"plan" to plan.code,
+            "confirmed_kopecks" to amount,"confirmed" to true)))
+        check(receipt.getString("id")==eventId && receipt.getString("subscription_id")==Contract.uuid(id) &&
+            receipt.getString("plan_code")==plan.code && receipt.getLong("amount_kopecks")==amount)
     }
     suspend fun bind(id: String,event: String,old: String?,next: String) {
         request(sub(id)+"/installation",objectOf("event_id" to Contract.uuid(event),"old_installation" to old?.let(Contract::uuid),
@@ -179,10 +182,13 @@ class DeliveryApi(origin: String, private val token: String, private val staging
             ActivationRecord(it.getString("id"),it.getString("expires_at"),it.getBoolean("trial"),!it.isNull("consumed_at"),!it.isNull("revoked_at"))
         }
     suspend fun issueActivation(id:String,event:String,trial:Boolean):ActivationCode {
-        val r=JSONObject(request(sub(id)+"/activations",objectOf("event_id" to Contract.uuid(event),"trial" to trial)))
+        val eventId=Contract.uuid(event)
+        val r=JSONObject(request(sub(id)+"/activations",objectOf("event_id" to eventId,"trial" to trial)))
         val code=r.getString("code")
-        require(Contract.token(code))
-        return ActivationCode(code,r.getJSONObject("activation").getString("expires_at"),trial)
+        val activation=r.getJSONObject("activation")
+        check(Contract.token(code) && activation.getString("id")==eventId &&
+            activation.getString("subscription_id")==Contract.uuid(id) && activation.getBoolean("trial")==trial)
+        return ActivationCode(eventId,code,activation.getString("expires_at"),trial)
     }
     suspend fun revokeActivation(id:String,event:String){
         request(sub(id)+"/activations/"+Contract.uuid(event)+"/revoke",JSONObject())
