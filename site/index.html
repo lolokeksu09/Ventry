@@ -46,13 +46,11 @@
       <a class="header-search" href="/explore/">Поиск</a>
       <button class="ventry-menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="Открыть меню"><span></span><span></span><span></span></button>
       <nav class="ventry-nav" id="main-nav" aria-label="Основная навигация">
-        <a href="/projects/">Продукты</a>
-        <a href="/releases/">Обновления</a>
-        <a href="/docs/">Документация</a>
+        <a href="/projects/">Проекты</a>
+        <a href="/about/">О Ventry</a>
         <a href="/support/">Поддержка</a>
-        <a href="/about/">Компания</a>
       </nav>
-      <a class="ventry-header-contact" href="/contact/#request">Написать нам</a>
+      <a class="ventry-header-contact" href="/contact/#request">Связаться</a>
     </div>
   </header>
   <!-- HEADER:END -->
@@ -60,11 +58,11 @@
     <section class="frame opening" id="start" tabindex="-1" aria-labelledby="company-title">
       <div class="opening-content">
         <h1 id="company-title">Ventry<span class="headline-dot">.</span></h1>
-        <p class="opening-statement">Цифровые инструменты для малого бизнеса.</p>
-        <p class="opening-description">«Расчёт» помогает магазину записывать долги и видеть остаток после каждой оплаты.</p>
+        <p class="opening-statement">Разрабатываем приложения для малого бизнеса</p>
+        <p class="opening-description">В команде ведём продукт от первого рабочего сценария до интерфейса и обновлений.</p>
         <div class="opening-actions">
-          <a href="#projects" class="hero-primary">Наши продукты</a>
-          <a href="/raschet/?demo=1&amp;scenario=training" class="hero-secondary">Пройти демо «Расчёта»</a>
+          <a href="#projects" class="hero-primary">Наши проекты</a>
+          <a href="/contact/#request" class="hero-secondary">Связаться</a>
         </div>
       </div>
       <div class="identity-object" aria-hidden="true">
@@ -72,31 +70,23 @@
       </div>
     </section>
     <section class="frame work" id="projects" aria-labelledby="projects-title" tabindex="-1">
-      <h2 id="projects-title">Наши продукты</h2>
+      <h2 id="projects-title">Наши проекты</h2>
       <!-- PROJECTS:START -->
-      <article class="work-item" data-product="raschet">
+      <article class="work-item work-item--featured" data-product="raschet">
         <img class="work-mark" src="/images/raschet-icon.svg" width="72" height="72" decoding="async" alt="">
         <div class="work-detail">
           <p class="work-category">Учёт для малого бизнеса</p>
           <h3 class="work-name">Расчёт</h3><span class="work-type">Приложение для Android · демо в браузере</span>
           <p class="work-lead">Долги клиентов, частичные оплаты и остатки — в одной книге.</p>
-          <ul class="work-features" aria-label="Возможности приложения">
-            <li>Книга клиентов и календарь операций</li>
-            <li>История покупок в долг и оплат</li>
-            <li>Статистика магазина и отдельного клиента</li>
-          </ul>
           <div class="work-actions">
-            <a class="hero-primary" href="/raschet/?demo=1">Открыть демо <span aria-hidden="true">↗</span></a>
-            <a class="hero-secondary" href="/projects/raschet/">О приложении</a>
+            <a class="hero-primary" href="/projects/raschet/">О проекте</a>
           </div>
-          <p class="demo-note">Без установки и регистрации. Только вымышленные записи; изменения сбрасываются при перезагрузке.</p>
-          <nav class="work-resource-links" aria-label="Ресурсы приложения"><a href="/releases/">Версии и обновления</a><a href="/docs/">Инструкции</a></nav>
         </div>
         <figure class="work-preview">
           <a href="/projects/raschet/#gallery-title" aria-label="Посмотреть настоящие экраны приложения Расчёт">
             <img src="/images/raschet/android-book.webp" width="540" height="1200" alt="Долговая книга Расчёт на Android: остаток, быстрые действия и календарь" loading="lazy" decoding="async">
           </a>
-          <figcaption>Архивный снимок от 25.11.2026 <a href="/projects/raschet/#gallery-title">Все снимки ↗</a></figcaption>
+          <figcaption>Архивный снимок от 25.11.2026</figcaption>
         </figure>
       </article>
       <!-- PROJECTS:END -->
@@ -105,21 +95,25 @@
     <section class="frame company" id="about" aria-labelledby="about-title" tabindex="-1">
       <div class="company-main">
         <h2 id="about-title">О Ventry</h2>
-        <p>Ventry — проект по разработке цифровых продуктов для предпринимателей и небольших команд. Мы сосредоточены на задачах повседневного учёта: сделать запись, найти прошлую операцию и проверить, что изменилось.</p>
+        <p>Проектируем интерфейсы, проверяем рабочие сценарии и выпускаем обновления. Инструкции и ответы по приложениям собраны в разделе <a class="body-link" href="/support/">«Поддержка»</a>.</p>
       </div>
     </section>
 
     <section class="frame method" id="method" aria-labelledby="method-title" tabindex="-1">
       <div class="method-grid">
         <div>
-          <h2 id="method-title">Как мы делаем продукты</h2>
-          <p class="method-description">Проектируем интерфейс вокруг того, что нужно сделать пользователю.</p><a class="body-link" href="/approach/">Подробнее о подходе ↗</a>
+          <h2 id="method-title">Как мы работаем</h2>
+          <p class="method-description">После частичной оплаты продавцу нужно сразу увидеть, сколько клиент ещё должен. В «Расчёте» остаток обновляется после записи оплаты, а саму операцию можно найти в истории.</p>
+          <a class="body-link" href="/approach/">Наш подход к разработке</a>
         </div>
-        <ol class="principle-list" aria-label="Этапы разработки">
-          <li><h3>Сценарии работы</h3><p>Определяем, какие записи и действия нужны пользователю. Например, как записать покупку в долг и затем принять частичную оплату.</p></li>
-          <li><h3>Записи и разделы</h3><p>Располагаем данные так, чтобы можно было быстро найти клиента, историю операции и остаток долга.</p></li>
-          <li><h3>Ошибки и состояния</h3><p>Проектируем проверку ввода, обратную связь и сценарии восстановления после ошибки.</p></li>
-        </ol>
+        <figure class="ledger-example" aria-labelledby="team-case-caption">
+          <figcaption id="team-case-caption">Частичная оплата в «Расчёте» <span class="example-label">Вымышленный пример</span></figcaption>
+          <dl class="ledger-example-lines">
+            <div><dt>Покупка в долг</dt><dd data-example-amount="350">350 ₽</dd></div>
+            <div><dt>Клиент вернул</dt><dd data-example-amount="100">−100 ₽</dd></div>
+            <div class="ledger-example-total"><dt>Осталось вернуть</dt><dd data-example-amount="250">250 ₽</dd></div>
+          </dl>
+        </figure>
       </div>
     </section>
 

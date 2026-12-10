@@ -15,10 +15,18 @@ class CatalogTests(unittest.TestCase):
 
     def test_published_pages_match(self):
         data = catalog.validate(self.data)
-        for path, heading, records in (("index.html", "h3", [p for p in data if p["featured"]]),
-                                       ("projects/index.html", "h2", data)):
+        for path, heading, records, compact in (("index.html", "h3", [p for p in data if p["featured"]], True),
+                                                ("projects/index.html", "h2", data, False)):
             original = (catalog.SITE / path).read_text(encoding="utf-8")
-            self.assertEqual(original, catalog.replace_block(original, records, heading))
+            self.assertEqual(original, catalog.replace_block(original, records, heading, compact=compact))
+
+    def test_featured_card_links_to_project_and_keeps_real_screenshot(self):
+        project = self.data[0]
+        rendered = catalog.render_card(project, "h3", compact=True)
+        self.assertIn(f'href="{project["product"]}">О проекте</a>', rendered)
+        self.assertIn(f'src="{project["image"]}"', rendered)
+        self.assertNotIn("work-features", rendered)
+        self.assertNotIn("demo-note", rendered)
 
     def test_escape(self):
         item = copy.deepcopy(self.data[0])

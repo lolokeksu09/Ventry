@@ -121,6 +121,23 @@
 :where(.request-composer,.ledger-example,.guided-demo,.candidate-summary,.raschet-theme .card,.raschet-theme .demo-guide,.raschet-theme .scenario-panel){background:var(--ventry-panel-bg);border:1px solid var(--ventry-panel-border)}
 :where(.request-composer,.raschet-theme .card){border-radius:var(--ventry-panel-radius)}
 :where(.resource-note,.guided-demo,.candidate-summary,.raschet-theme .scenario-panel){border-inline-start:3px solid var(--ventry-green)}
+
+/* The same ledger example is used in the team case and the product story. */
+.ledger-example{min-width:0;margin:0;border-top:2px solid var(--ventry-green);padding:clamp(16px,2.4vw,28px)}
+.ledger-example figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding-bottom:14px;font-size:14px;font-weight:600}
+.example-label{font-size:12px;color:var(--ventry-muted);font-weight:400}
+.ledger-example-lines{margin:0}
+.ledger-example-lines>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:8px;padding:12px 0;border-top:1px solid var(--ventry-line)}
+.ledger-example-lines dt{font-size:14px;color:var(--ventry-muted)}
+.ledger-example-lines dd{margin:0;text-align:right;font-size:clamp(17px,2.3vw,26px);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.03em}
+.ledger-example-total dt{font-weight:600;color:var(--ventry-text)}
+.ledger-example-total dd{color:var(--ventry-green);font-size:clamp(25px,3.8vw,40px);line-height:1.2}
+.ledger-example>p{margin-top:10px;font-size:12px;color:var(--ventry-muted);line-height:1.5}
+@media(max-width:480px){
+ .ledger-example-lines>div{padding:10px 0}
+ .ledger-example-total dd{font-size:24px}
+}
+
 :where(.raschet-theme) :is(input,select,textarea){min-width:0;color:var(--ventry-field-text);background:var(--ventry-field-bg);border:1px solid var(--ventry-field-border);border-radius:var(--ventry-control-radius);font:inherit;min-height:var(--ventry-field-height)}
 :where(.raschet-theme) :is(input,select,textarea):focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-field-focus-offset)}
 :where(.raschet-theme) .secondary{background:var(--ventry-panel-bg);color:var(--green);border:1px solid var(--ventry-panel-border)}
