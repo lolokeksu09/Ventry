@@ -36,11 +36,11 @@ Caddy получает и продлевает публичный сертифи
 - `tools/verify-site.py` — проверка внутренних маршрутов, фрагментов и метаданных.
 - [Восстановление Delivery](docs/DELIVERY-RECOVERY.md) и [работа Ventry Admin](docs/VENTRY-ADMIN-ANDROID.md).
 - `deploy/Caddyfile` — Caddy, HTTPS, CSP, фильтрация опасных URL, перенаправление HTTP и `/healthz`.
-- `deploy/Dockerfile` — официальный runtime Caddy с заменённым бинарником, собранным из Caddy v2.11.9 с `golang.org/x/net v0.62.0`.
+- `deploy/Dockerfile` — официальный runtime Caddy с минимальными исправленными версиями пакетов BusyBox и OpenSSL из Alpine и бинарником Caddy v2.11.9 с `golang.org/x/net v0.62.0`.
 - `tools/build-patched-caddy.sh` — сборка патченного Caddy в CI на Go 1.27.4; бинарник не хранится в Git.
 - `compose.yaml` — изолированный Docker Compose-проект `ventry`.
 - `.github/workflows/deploy.yml` — Gitleaks, тесты, сборка и проверка Caddy, деплой из `main`.
-- `.github/workflows/security-audit.yml` — еженедельная проверка итогового Caddy-образа Trivy с ошибкой при устранимых HIGH/CRITICAL.
+- `.github/workflows/security-audit.yml` — проверка итогового Caddy-образа Trivy при изменении его сборки и раз в неделю. Устранимые HIGH/CRITICAL останавливают проверку.
 - `docs/SECURITY-AUDIT-2026-11.md` — аудит безопасности и закрытие `CVE-2026-78661`.
 - `.github/workflows/vds-status.yml` — ручная проверка SSH-доступа к VDS.
 - `PROJECT.md` — подтверждённые цели, ограничения и критерии приёмки.
