@@ -247,18 +247,21 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
     fun saveLabel(customer:String,value:String)=task{owner->
         val s=mutable.value;val p=checkNotNull(s.project)
         require(s.selected?.customerId==customer || s.subscriptions.any{it.customerId==customer})
+        updateCustomerName(owner,p.code,customer,CustomerLabels.clean(value))
+        if(s.serverDesk)projectData(owner,p.code,s.selected?.id)
+        publish(owner){it.copy(message=if(s.serverDesk)"Имя сохранено на сервере" else "Локальное имя сохранено")}
+    }
+    private suspend fun updateCustomerName(owner:Long,project:String,customer:String,name:String) {
+        val s=mutable.value
         if(s.serverDesk){
             val card=checkNotNull(s.customerCard);require(card.id==customer)
-            val name=CustomerLabels.clean(value).ifEmpty{null}
-            val updated=client().renameCustomer(customer,name,card.revision)
+            val updated=client().renameCustomer(customer,name.ifEmpty{null},card.revision)
             publish(owner){it.copy(customerCard=updated,subscriptions=it.subscriptions.map{row->
                 if(row.customerId==customer)row.copy(customerName=updated.name,customerRevision=updated.revision) else row
             })}
-            projectData(owner,p.code,s.selected?.id)
-            publish(owner){it.copy(message="Имя сохранено на сервере",busy=false)}
         }else{
-            labels.save(labelScope,p.code,customer,value)
-            publish(owner){it.copy(labels=labels.read(labelScope,p.code),message="Локальное имя сохранено")}
+            labels.save(labelScope,project,customer,name)
+            publish(owner){it.copy(labels=labels.read(labelScope,project))}
         }
     }
     fun select(id:String)=task{owner->
@@ -271,9 +274,18 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
         publish(owner){it.copy(selected=s,history=h,link=null,pending=pending(),activation=null,activations=a,
             customerCard=card,paymentNext=if(full?.size==100)full.last().id else null)}
     }
-    fun createSubscription(id:String,customer:String)=task{owner->
+    fun createSubscription(id:String,customer:String,name:String)=task{owner->
         val p=checkNotNull(mutable.value.project)
-        client().createSubscription(p.code,id,customer);projectData(owner,p.code,id)
+        val customerId=Contract.uuid(customer)
+        val cleanName=CustomerLabels.clean(name)
+        client().createSubscription(p.code,id,customerId)
+        projectData(owner,p.code,id)
+        if(owner!=generation)return@task
+        val s=mutable.value
+        val existingName=if(s.serverDesk)s.customerCard?.name else s.labels[customerId]
+        if(cleanName.isNotEmpty() && existingName==null){
+            updateCustomerName(owner,p.code,customerId,cleanName)
+        }
         publish(owner){it.copy(message="Подписка создана")}
     }
     fun bind(event:String,device:String)=task{owner->
@@ -281,11 +293,11 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
         client().bind(s.id,event,s.installation,device);projectData(owner,s.product,s.id)
         publish(owner){it.copy(message="Привязка сохранена")}
     }
-    fun confirmPayment(plan:Plan,price:String,event:String)=task{owner->
+    fun confirmPayment(plan:Plan)=task{owner->
         val s=checkNotNull(mutable.value.selected)
-        val amount=Contract.kopecks(price);require(plan.enabled && plan.kopecks==amount)
-        val p=PendingPayment(origin,s.id,Contract.uuid(event),plan.code,amount)
-        val previous=pending();require(previous==null || previous==p)
+        require(plan.enabled && plan in mutable.value.plans)
+        check(pending()==null)
+        val p=PendingPayment(origin,s.id,Contract.newId(),plan.code,plan.kopecks)
         save(p);publish(owner){it.copy(pending=p)}
         client().grant(s.id,p.event,plan,p.amount)
         if(owner!=generation)return@task
@@ -318,15 +330,27 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
     }
     fun issueActivation(trial:Boolean)=task{owner->
         val s=checkNotNull(mutable.value.selected)
-        val a=client().issueActivation(s.id,Contract.newId(),trial)
-        publish(owner){it.copy(activation=a,message="Код активации создан")}
-        projectData(owner,s.product,s.id)
+        val a=try{client().issueActivation(s.id,Contract.newId(),trial)}
+        catch(e:DeliveryApi.Failure){
+            if(e.status!=409)throw e
+            projectData(owner,s.product,s.id)
+            publish(owner){it.copy(error=true,message="Код не выдан. Проверьте срок подписки и действующий код.")}
+            return@task
+        }
+        catch(_:SocketTimeoutException){
+            publish(owner){it.copy(error=true,message="Сервер не ответил. Нажмите «Обновить статус» перед повторной выдачей.")}
+            return@task
+        }
+        val created=ActivationRecord(a.id,a.expires,a.trial,consumed=false,revoked=false)
+        publish(owner){it.copy(activation=a,activations=listOf(created)+it.activations,message="Код активации создан")}
     }
     fun revokeActivation(event:String)=task{owner->
         val s=checkNotNull(mutable.value.selected)
         client().revokeActivation(s.id,event)
-        publish(owner){it.copy(activation=null,message="Код отозван")}
-        projectData(owner,s.product,s.id)
+        publish(owner){state->state.copy(
+            activation=state.activation?.takeUnless{it.id==event},
+            activations=state.activations.map{if(it.id==event)it.copy(revoked=true) else it},
+            message="Код отозван")}
     }
     fun revoke(event:String)=task{owner->
         val s=checkNotNull(mutable.value.selected);client().revoke(s.id,event)

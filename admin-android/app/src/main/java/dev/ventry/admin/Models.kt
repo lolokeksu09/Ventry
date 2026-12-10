@@ -24,8 +24,11 @@ data class DownloadGrant(val id: String, val expires: String, val consumed: Bool
 data class History(val lines: List<HistoryLine> = emptyList(), val downloads: List<DownloadGrant> = emptyList(),
     val payments:List<PaymentEvent> = emptyList(),val bindings:List<HistoryLine> = emptyList())
 data class DeliveryLink(val url: String, val expires: String, val releaseSha: String)
-data class ActivationCode(val code:String,val expires:String,val trial:Boolean)
-data class ActivationRecord(val id:String,val expires:String,val trial:Boolean,val consumed:Boolean,val revoked:Boolean)
+data class ActivationCode(val id:String,val code:String,val expires:String,val trial:Boolean)
+data class ActivationRecord(val id:String,val expires:String,val trial:Boolean,val consumed:Boolean,val revoked:Boolean) {
+    fun isPending(now:java.time.Instant):Boolean = !consumed && !revoked &&
+        runCatching { java.time.Instant.parse(expires).isAfter(now) }.getOrDefault(false)
+}
 data class ApprovedRelease(val product: String, val tag: String, val version: String, val sha: String, val versionCode: Long, val certificate: String, val revision: String, val size: Long, val prerelease: Boolean)
 
 object Contract {

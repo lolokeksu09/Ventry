@@ -17,8 +17,12 @@ class StagingIntegrationTest {
     private val args get()=InstrumentationRegistry.getArguments()
     private fun origin()=requireNotNull(args.getString("origin"))
     private fun key()=requireNotNull(args.getString("operator"))
-    private fun waitTag(tag:String) {
-        compose.waitUntil(30_000){compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
+    private fun waitText(text:String) {
+        compose.waitUntil(30_000){compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()}
+    }
+    private fun detailClick(tag:String) {
+        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag(tag))
+        compose.onNodeWithTag(tag).performClick()
     }
 
     @Test fun nativeUiLoadsRealProjectsAndPlans() {
@@ -37,32 +41,65 @@ class StagingIntegrationTest {
         compose.waitUntil(30_000){compose.onAllNodesWithText("Тарифы").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("Тарифы").performClick()
         compose.onNodeWithText("299,00 ₽").assertExists()
-        val subscription=Contract.newId()
-        runBlocking{
-            val api=DeliveryApi(origin(),key(),true).openSession()
-            api.createSubscription("raschet",subscription,Contract.newId())
-            api.closeSession()
-        }
         compose.onNodeWithText("Подписки").performClick()
-        compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("open_subscription_id"))
-        compose.onNodeWithTag("open_subscription_id").performTextInput(subscription)
-        compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("open_subscription"))
-        compose.onNodeWithTag("open_subscription").performClick()
-        waitTag("subscription_action_activation")
+        val name="QA магазин "+Contract.newId().take(8)
+        compose.onNodeWithTag("project_content").performScrollToNode(hasText("Создать подписку"))
+        compose.onNodeWithText("Создать подписку").performClick()
+        compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("new_customer_name"))
+        compose.onNodeWithTag("new_customer_name").performTextInput(name)
+        compose.onNodeWithTag("customer_id").assertDoesNotExist()
+        compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("create_subscription"))
+        compose.onNodeWithTag("create_subscription").performClick()
+        waitText("Подписка создана")
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("customer_label"))
-        compose.onNodeWithTag("customer_label").performTextInput("QA магазин")
-        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("save_customer_label"))
-        compose.onNodeWithTag("save_customer_label").performClick()
-        compose.waitUntil(30_000){compose.onAllNodesWithText("Имя сохранено на сервере").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("customer_label").assertTextContains(name)
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("subscription_action_activation"))
         compose.onNodeWithTag("subscription_action_activation").assertExists()
         compose.onNodeWithTag("subscription_action_download").assertExists()
-        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("issue_trial"))
-        compose.onNodeWithTag("issue_trial").assertIsEnabled().performClick()
+        detailClick("issue_trial")
         compose.onNodeWithText("Выдать пробный доступ?").assertExists()
         compose.onNodeWithText("Отмена").performClick()
-        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("subscription_action_history"))
-        compose.onNodeWithTag("subscription_action_history").performClick()
+        detailClick("issue_trial")
+        compose.onNodeWithText("Подтвердить",exact=true).performClick()
+        waitText("Код активации создан")
+        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("share_activation"))
+        compose.onNodeWithTag("share_activation").assertIsEnabled()
+        compose.onNodeWithTag("issue_trial").assertDoesNotExist()
+        detailClick("revoke_activation")
+        compose.onNodeWithText("Подтвердить",exact=true).performClick()
+        waitText("Код отозван")
+        compose.onNodeWithTag("share_activation").assertDoesNotExist()
+
+        detailClick("subscription_action_grant")
+        repeat(2){
+            detailClick("payment_plan")
+            compose.onNodeWithText("1 месяц · 299,00 ₽").performClick()
+            detailClick("confirm_payment")
+            compose.onNodeWithText("Подтвердить",exact=true).performClick()
+            waitText("Начисление подтверждено")
+            compose.waitUntil(30_000){compose.onAllNodes(hasTestTag("payment_plan") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+            compose.onNodeWithTag("payment_plan").assertTextContains("Выбрать")
+        }
+        detailClick("subscription_action_activation")
+        detailClick("issue_paid")
+        compose.onNodeWithText("Подтвердить",exact=true).performClick()
+        waitText("Код активации создан")
+        runBlocking{
+            val api=DeliveryApi(origin(),key(),true).openSession()
+            try{
+                val subscription=api.desk("raschet",name).single()
+                val payments=api.paymentPage(subscription.id)
+                assertEquals(2,payments.size)
+                assertEquals(2,payments.map{it.id}.distinct().size)
+                assertTrue(payments.all{it.plan=="month" && it.amount==29900L})
+                val ordered=payments.sortedBy{it.startsAt}
+                assertEquals(ordered.first().endsAt,ordered.last().startsAt)
+                val codes=api.activations(subscription.id)
+                assertTrue(codes.single{it.trial}.revoked)
+                assertFalse(codes.single{!it.trial}.revoked)
+            }finally{api.closeSession()}
+        }
+        detailClick("subscription_action_history")
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasText("Данные подписки"))
         compose.onNodeWithText("Данные подписки").assertExists()
         compose.onNodeWithTag("logout").performClick()
