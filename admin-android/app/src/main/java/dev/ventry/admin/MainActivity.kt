@@ -1,8 +1,10 @@
 package dev.ventry.admin
 
-import android.content.Intent
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -35,9 +37,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
@@ -95,117 +99,185 @@ private fun AdminScreen(s:AdminState,vm:AdminViewModel){
 }
 @Composable
 private fun Login(s:AdminState,vm:AdminViewModel){
-    var server by remember{mutableStateOf("")};var token by remember{mutableStateOf("")}
+    var server by remember{mutableStateOf("")}
+    var token by remember{mutableStateOf("")}
     var ca by remember{mutableStateOf<X509Certificate?>(null)}
     var caStatus by remember{mutableStateOf("")}
-    val context=LocalContext.current
-    val scope=rememberCoroutineScope()
     var manual by remember{mutableStateOf(false)}
-    var save by remember{mutableStateOf(false)}
     var requested by remember{mutableStateOf("")}
     var profile by remember{mutableStateOf<SshProfile?>(null)}
-    var profileStatus by remember{mutableStateOf("")}
-    var setupTunnel by remember{mutableStateOf(false)}
+    var profileError by remember{mutableStateOf("")}
+    var options by remember{mutableStateOf(false)}
+    var upgradeTunnel by remember{mutableStateOf(false)}
+    var forget by remember{mutableStateOf(false)}
+    var readingFile by remember{mutableStateOf(false)}
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
     val keyguard=context.getSystemService(KeyguardManager::class.java)
+    val secureDevice=vm.canSaveConnection()
+    val enabled=!s.busy && !readingFile && requested.isEmpty()
+    val guided=profile!=null && !upgradeTunnel
     val credential=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){ result->
-        val action=requested;requested=""
+        val action=requested
+        requested=""
         if(result.resultCode==Activity.RESULT_OK && vm.canSaveConnection()){
-            if(action=="saved")vm.connectSaved(profile)
-            if(action=="save"){
-                val key=token;token=""
-                vm.connect(server,key,ca,true,profile)
+            when(action){
+                "saved" -> vm.connectSaved()
+                "upgrade" -> profile?.let{vm.connectSaved(it)}
+                "save" -> {
+                    val key=token
+                    token=""
+                    vm.connect(if(guided) SshProfile.ORIGIN else server,key,ca,true,profile)
+                }
             }
         }
     }
     @Suppress("DEPRECATION")
     fun authenticate(action:String){
-        val intent=keyguard?.createConfirmDeviceCredentialIntent("Ventry Admin","Подтвердите доступ к сохранённому подключению")
-        if(intent!=null && vm.canSaveConnection()){
-            requested=action;credential.launch(intent)
+        val intent=keyguard?.createConfirmDeviceCredentialIntent("Ventry Admin","Подтвердите вход в админку")
+        if(intent!=null && secureDevice && requested.isEmpty()){
+            requested=action
+            credential.launch(intent)
         }
     }
+    fun backToLogin(){
+        manual=false
+        upgradeTunnel=false
+        options=false
+        profile=null
+        profileError=""
+        ca=null
+        caStatus=""
+        server=""
+        token=""
+    }
+    BackHandler(enabled && (manual || guided || options)){backToLogin()}
+
     val tunnelPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)scope.launch{
+            readingFile=true
             try {
-                val loaded=withContext(Dispatchers.IO){
-                    val data=context.contentResolver.openInputStream(uri)?.use{input->
-                        val out=java.io.ByteArrayOutputStream();val buf=ByteArray(2048)
-                        while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=16384);out.write(buf,0,n)}
-                        out.toByteArray()
-                    }?:error("Empty profile")
+                profile=withContext(Dispatchers.IO){
+                    val data=context.readConnectionFile(uri)
                     try{SshProfile.parse(data.toString(Charsets.UTF_8))}finally{data.fill(0)}
                 }
-                profile=loaded;server=SshProfile.ORIGIN;save=true
-                profileStatus="SSH: "+loaded.host+" · профиль готов"
-            }catch(_:Exception){profile=null;profileStatus="Не удалось прочитать SSH-профиль."}
+                profileError=""
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){profileError="Не удалось прочитать профиль. Выберите JSON-файл SSH-профиля."}
+            finally{readingFile=false}
         }
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)scope.launch{
+            readingFile=true
             try{
                 val cert=withContext(Dispatchers.IO){
-                    val bytes=context.contentResolver.openInputStream(uri)?.use{input->
-                        val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(4096)
-                        while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=16384);out.write(buffer,0,n)}
-                        out.toByteArray()
-                    }?:error("Empty file")
+                    val bytes=context.readConnectionFile(uri)
                     (CertificateFactory.getInstance("X.509").generateCertificate(bytes.inputStream()) as X509Certificate)
                         .also{require(it.basicConstraints>=0);it.checkValidity()}
                 }
                 ca=cert
                 caStatus="SHA-256 CA: "+MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":"){"%02x".format(it.toInt() and 255)}
-            }catch(_:Exception){ca=null;caStatus="Не удалось прочитать действительный CA-сертификат."}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){ca=null;caStatus="Не удалось прочитать действительный CA-сертификат."}
+            finally{readingFile=false}
         }
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-        item{Text("Вход в центр управления",style=MaterialTheme.typography.titleLarge)}
-        if(!s.savedConnection || manual || setupTunnel || profile!=null)item{Panel{
-            Heading("Доступ к закрытому серверу")
-            Text("Встроенный SSH-туннель запускается при входе и закрывается при выходе. Настройка нужна один раз.",color=Muted)
-            Secondary("Импортировать SSH-профиль",!s.busy){tunnelPicker.launch(arrayOf("*/*"))}
-            if(profileStatus.isNotEmpty())Text(profileStatus,color=Muted,fontSize=12.sp)
-            if(profile!=null)Secondary("Отменить импорт",!s.busy){profile=null;profileStatus=""}
-        }}
-        if(s.savedConnection && !manual){
-            item{Panel{
-                Heading("Подключение сохранено")
-                Text("Подтвердите блокировку телефона — адрес, ключ и сертификат вводить снова не нужно.",color=Muted)
-                Action(if(profile!=null)"Сохранить SSH и войти" else "Открыть админку",!s.busy && vm.canSaveConnection(),"saved_connect"){authenticate("saved")}
-                if(!vm.canSaveConnection())Text("Установите блокировку экрана или войдите вручную.",color=Muted)
-                if(s.busy)Text("Подключение и проверка сеанса…",color=Muted,fontSize=12.sp)
-                Secondary(if(setupTunnel)"Скрыть настройку SSH" else "Настроить встроенный SSH",!s.busy){setupTunnel=!setupTunnel}
-                Secondary("Другой сервер или ручной вход",!s.busy){manual=true}
-                Secondary("Забыть подключение",!s.busy){vm.forgetConnection()}
-            }}
-        }else{
-        item{Text("Настройте подключение один раз. В следующий раз достаточно разблокировать телефон.",color=Muted)}
-        item{Field("Адрес HTTPS",server,{server=it},!s.busy && profile==null,"server")}
-        item{OutlinedTextField(token,{token=it},Modifier.fillMaxWidth().testTag("token"),label={Text("Ключ администратора")},singleLine=true,enabled=!s.busy,
-            visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))}
-        item{
-            Secondary("Импортировать CA закрытого сервера",!s.busy){picker.launch(arrayOf("*/*"))}
-            if(caStatus.isNotEmpty())Text(caStatus,color=Muted,fontSize=12.sp)
-            if(ca!=null)Secondary("Использовать системные сертификаты",!s.busy){ca=null;caStatus=""}
-            Text("Импортируйте CA только из доверенной выдачи владельца. Сверьте SHA-256. Проверка имени сервера сохраняется.",color=Muted,fontSize=12.sp)
-        }
-        item{
-            if(vm.canSaveConnection() && server.trim().startsWith("https://")){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(checked=save || profile!=null,onCheckedChange={save=it},enabled=!s.busy && profile==null)
-                    Text("Запомнить подключение",Modifier.weight(1f),color=Muted)
+
+    LazyColumn(Modifier.fillMaxSize().testTag("login_content"),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+        when{
+            guided || manual -> {
+                item{Heading(if(guided)"Настройка подключения" else "Ручной вход")}
+                if(guided)item{
+                    Text("Профиль загружен. Выберите сертификат сервера и введите ключ администратора.",color=Muted)
+                }else item{
+                    Field("Адрес HTTPS",server,{server=it},enabled,"server")
                 }
-                Text("Данные шифруются ключом Android Keystore и доступны после подтверждения блокировки экрана.",color=Muted,fontSize=12.sp)
+                if(guided || options || ca!=null)item{
+                    Secondary(if(ca==null)"Выбрать сертификат сервера" else "Заменить сертификат",enabled){picker.launch(arrayOf("*/*"))}
+                    if(caStatus.isNotEmpty())Text(caStatus,color=Muted,fontSize=12.sp)
+                    if(ca!=null)Text("Сверьте отпечаток с отпечатком доверенного сертификата сервера.",color=Muted,fontSize=12.sp)
+                    if(manual && ca!=null)Secondary("Использовать системные сертификаты",enabled){ca=null;caStatus=""}
+                }
+                item{
+                    OutlinedTextField(token,{token=it},Modifier.fillMaxWidth().testTag("token"),label={Text("Ключ администратора")},singleLine=true,enabled=enabled,
+                        visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+                }
+                item{
+                    val address=if(guided) SshProfile.ORIGIN else server
+                    val canRemember=secureDevice && address.trim().startsWith("https://")
+                    val canConnect=enabled && address.isNotBlank() && token.isNotBlank()
+                    fun connectOnce(){
+                        val key=token
+                        token=""
+                        vm.connect(address,key,ca)
+                    }
+                    Action(if(guided || canRemember)"Сохранить и войти" else "Войти",canConnect && (!guided || (canRemember && ca!=null)),"connect"){
+                        if(canRemember)authenticate("save") else connectOnce()
+                    }
+                    if(manual && canRemember)TextButton(onClick={connectOnce()},enabled=canConnect){Text("Войти один раз")}
+                    if(guided && !secureDevice)Text("Для сохранения подключения установите PIN или другую блокировку экрана.",color=Muted)
+                    if(manual)TextButton(onClick={options=!options},enabled=enabled){Text(if(options)"Скрыть настройки сертификата" else "Настройки сертификата")}
+                    TextButton(onClick={backToLogin()},enabled=enabled){Text("Назад")}
+                }
             }
-            Action("Подключиться",!s.busy && server.isNotBlank() && token.isNotBlank() && (profile==null || (vm.canSaveConnection() && ca!=null && server==SshProfile.ORIGIN)),"connect"){
-                if((save || profile!=null) && vm.canSaveConnection() && server.trim().startsWith("https://"))authenticate("save")
-                else {val key=token;token="";vm.connect(server,key,ca)}
+            s.savedConnection -> {
+                item{Panel{
+                    Heading("Подключение сохранено")
+                    Action(if(s.busy)"Подключаемся…" else "Войти",enabled && secureDevice,"saved_connect"){authenticate("saved")}
+                    if(!secureDevice)Text("Для входа включите блокировку экрана или выберите ручной вход.",color=Muted)
+                }}
+                item{TextButton(onClick={if(options)backToLogin() else options=true},enabled=enabled,modifier=Modifier.testTag("connection_options")){
+                    Text(if(options)"Скрыть параметры" else "Параметры подключения")
+                }}
+                if(options)item{Panel{
+                    Secondary("Ручной вход",enabled){backToLogin();manual=true}
+                    Secondary("Настроить подключение заново",enabled && secureDevice){
+                        upgradeTunnel=false
+                        profile=null
+                        profileError=""
+                        tunnelPicker.launch(arrayOf("*/*"))
+                    }
+                    Secondary("Подключить встроенный SSH",enabled && secureDevice){upgradeTunnel=true;tunnelPicker.launch(arrayOf("*/*"))}
+                    if(profileError.isNotEmpty())Text(profileError,color=MaterialTheme.colorScheme.error)
+                    if(upgradeTunnel && profile!=null){
+                        Text("Профиль загружен. Для встроенного SSH используется сохранённый ключ и сертификат локального адреса.",color=Muted)
+                        Action("Сохранить SSH и войти",enabled && secureDevice){authenticate("upgrade")}
+                    }
+                    TextButton(onClick={forget=true},enabled=enabled){Text("Забыть подключение")}
+                }}
             }
-            if(s.savedConnection)Secondary("К сохранённому входу",!s.busy){token="";manual=false}
+            else -> {
+                item{Panel{
+                    Heading("Первое подключение")
+                    Text("Настройте подключение один раз. В следующий раз для входа будет достаточно подтвердить блокировку телефона.",color=Muted)
+                    Action("Импортировать профиль подключения",enabled && secureDevice,"import_connection_profile"){
+                        backToLogin()
+                        tunnelPicker.launch(arrayOf("*/*"))
+                    }
+                    if(!secureDevice)Text("Для импорта и сохранения подключения установите PIN или другую блокировку экрана.",color=Muted)
+                    if(profileError.isNotEmpty())Text(profileError,color=MaterialTheme.colorScheme.error)
+                }}
+                item{TextButton(onClick={backToLogin();manual=true},enabled=enabled,modifier=Modifier.testTag("manual_login")){Text("Ручной вход")}}
+            }
         }
-        }
-        if(BuildConfig.DEBUG)item{Text("STAGING: HTTP только на 127.0.0.1 через локальный туннель. Не используйте production-ключи.",color=Muted,fontSize=12.sp)}
+        if(BuildConfig.DEBUG && manual)item{Text("STAGING: HTTP только на 127.0.0.1 через локальный туннель. Не используйте production-ключи.",color=Muted,fontSize=12.sp)}
     }
+    if(forget)Confirm("Забыть подключение?","Для следующего входа потребуется настроить подключение заново.",
+        {forget=false},{forget=false;backToLogin();vm.forgetConnection()})
 }
+
+private fun Context.readConnectionFile(uri:Uri):ByteArray = contentResolver.openInputStream(uri)?.use{input->
+    val out=ByteArrayOutputStream()
+    val buffer=ByteArray(2048)
+    while(true){
+        val count=input.read(buffer)
+        if(count<0)break
+        require(out.size()+count<=16384)
+        out.write(buffer,0,count)
+    }
+    out.toByteArray()
+} ?: error("Empty file")
 @Composable
 private fun Field(label:String,value:String,change:(String)->Unit,enabled:Boolean=true,tag:String="",numeric:Boolean=false){
     OutlinedTextField(value,change,Modifier.fillMaxWidth().then(if(tag.isNotEmpty())Modifier.testTag(tag) else Modifier),

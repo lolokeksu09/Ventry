@@ -23,6 +23,12 @@ class StagingIntegrationTest {
 
     @Test fun nativeUiLoadsRealProjectsAndPlans() {
         assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        compose.onNodeWithTag("import_connection_profile").assertExists()
+        compose.onNodeWithTag("server").assertDoesNotExist()
+        compose.onNodeWithTag("token").assertDoesNotExist()
+        compose.onNodeWithTag("login_content").performScrollToNode(hasTestTag("manual_login"))
+        compose.onNodeWithTag("manual_login").performClick()
+        compose.onNodeWithText("Выбрать сертификат сервера").assertDoesNotExist()
         compose.onNodeWithTag("server").performTextInput(origin())
         compose.onNodeWithTag("token").performTextInput(key())
         compose.onNodeWithTag("connect").performScrollTo().performClick()
@@ -60,7 +66,8 @@ class StagingIntegrationTest {
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasText("Данные подписки"))
         compose.onNodeWithText("Данные подписки").assertExists()
         compose.onNodeWithTag("logout").performClick()
-        compose.onNodeWithTag("token").assertExists()
+        compose.onNodeWithTag("manual_login").assertExists()
+        compose.onNodeWithTag("token").assertDoesNotExist()
         compose.onNodeWithTag("saved_connect").assertDoesNotExist()
     }
 

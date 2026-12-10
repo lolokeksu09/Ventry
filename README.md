@@ -1,8 +1,21 @@
 # Ventry
 
-> [Единый план и состояние](docs/ECOSYSTEM-STATUS.md) · [Аудит](docs/ECOSYSTEM-AUDIT-2026-11-28.md) · [Эксплуатация Delivery](docs/DELIVERY-OPERATIONS.md) · [Расчёт](https://github.com/lolokeksu09/dolg-book).
+[![Ventry — каталог цифровых проектов](site/og-cover.png)](https://ventrylab.top/)
 
-Ventry — сайт цифровых проектов. Первый представленный проект — «Расчёт» (в разработке).
+[Сайт Ventry](https://ventrylab.top/) · [Демо «Расчёта»](https://ventrylab.top/raschet/) · [История версий](https://ventrylab.top/releases/)
+
+Первый проект Ventry — [«Расчёт»](https://ventrylab.top/projects/raschet/), долговая книга для Android. Владелец магазина может посмотреть, кто сколько должен, записать оплату и проверить сроки возврата. В браузере эти действия можно попробовать на вымышленных записях. Как получить Android-версию, описано в [инструкции](https://ventrylab.top/docs/#get-app).
+
+## Навигация по репозиторию
+
+[Карта исходников](REPO_MAP.md) · [План и состояние проектов](docs/ECOSYSTEM-STATUS.md) · [Аудит](docs/ECOSYSTEM-AUDIT-2026-11-28.md)
+
+| Где работать | Назначение |
+|---|---|
+| [Сайт и демо](site/) | Страницы проектов, документация для пользователей и демонстрационная книга. |
+| [Delivery](docs/DELIVERY-OPERATIONS.md) и [Ventry Admin](docs/VENTRY-ADMIN-ANDROID.md) | Выдача, лицензирование, резервные копии и инструменты владельца. |
+| [Общая книга](docs/RASCHET-SHARED-BOOK.md) | Серверный протокол совместной работы. Разработка и приёмка проходят изолированно. |
+| [Android-приложение «Расчёт»](https://github.com/lolokeksu09/dolg-book) | Клиент, локальная SQLite-книга, сборки и приёмка APK. |
 
 ## Публичный сайт
 
@@ -23,11 +36,11 @@ Caddy получает и продлевает публичный сертифи
 - `tools/verify-site.py` — проверка внутренних маршрутов, фрагментов и метаданных.
 - [Восстановление Delivery](docs/DELIVERY-RECOVERY.md) и [работа Ventry Admin](docs/VENTRY-ADMIN-ANDROID.md).
 - `deploy/Caddyfile` — Caddy, HTTPS, CSP, фильтрация опасных URL, перенаправление HTTP и `/healthz`.
-- `deploy/Dockerfile` — официальный runtime Caddy с заменённым бинарником, собранным из Caddy v2.11.9 с `golang.org/x/net v0.62.0`.
+- `deploy/Dockerfile` — официальный runtime Caddy с минимальными исправленными версиями пакетов BusyBox и OpenSSL из Alpine и бинарником Caddy v2.11.9 с `golang.org/x/net v0.62.0`.
 - `tools/build-patched-caddy.sh` — сборка патченного Caddy в CI на Go 1.27.4; бинарник не хранится в Git.
 - `compose.yaml` — изолированный Docker Compose-проект `ventry`.
 - `.github/workflows/deploy.yml` — Gitleaks, тесты, сборка и проверка Caddy, деплой из `main`.
-- `.github/workflows/security-audit.yml` — еженедельная проверка итогового Caddy-образа Trivy с ошибкой при устранимых HIGH/CRITICAL.
+- `.github/workflows/security-audit.yml` — проверка итогового Caddy-образа Trivy при изменении его сборки и раз в неделю. Устранимые HIGH/CRITICAL останавливают проверку.
 - `docs/SECURITY-AUDIT-2026-11.md` — аудит безопасности и закрытие `CVE-2026-78661`.
 - `.github/workflows/vds-status.yml` — ручная проверка SSH-доступа к VDS.
 - `PROJECT.md` — подтверждённые цели, ограничения и критерии приёмки.
