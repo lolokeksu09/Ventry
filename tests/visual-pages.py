@@ -183,6 +183,13 @@ try:
             const u=new URL(a.href),r=a.getBoundingClientRect();
             return u.pathname==='/raschet/'&&u.searchParams.get('demo')==='1'&&u.searchParams.get('scenario')==='training'&&r.height>=44&&r.left>=0&&r.right<=innerWidth;
         })""")
+        assert js("""const copy=document.querySelector('[data-copy-link]'), figure=document.querySelector('.ledger-stage');
+            const before=figure.getBoundingClientRect();
+            copy.hidden=true;
+            const reserved=copy.getBoundingClientRect(), hidden=figure.getBoundingClientRect();
+            const invisible=getComputedStyle(copy).visibility==='hidden';
+            copy.hidden=false;
+            return invisible&&reserved.height>=44&&hidden.top===before.top&&hidden.width===before.width;"""), (width,"share action layout")
         screenshots = driver.find_elements(By.CSS_SELECTOR, ".android-gallery-grid img")
         assert len(screenshots) == 3
         js("document.querySelectorAll('.android-gallery-grid img').forEach(img => img.loading = 'eager')")
@@ -828,6 +835,7 @@ try:
     assert driver.find_element(By.CSS_SELECTOR, '.product-section-nav a[href="#gallery-title"]').is_displayed()
     assert driver.find_element(By.CSS_SELECTOR, '.ledger-example').is_displayed()
     assert driver.find_element(By.CSS_SELECTOR, '.product-comparison').is_displayed()
+    assert not driver.find_element(By.CSS_SELECTOR, '.product-actions [data-copy-link]').is_displayed()
     assert len(driver.find_elements(By.CSS_SELECTOR, '.scenario-grid a[href*="demo=1"]')) == 6
     driver.execute_cdp_cmd("Emulation.setScriptExecutionDisabled", {"value": False})
 

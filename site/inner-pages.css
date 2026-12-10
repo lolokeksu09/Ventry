@@ -19,6 +19,7 @@ body.product-page,body.document-page{
 .product-page .product-description{font-size:15px;line-height:1.65;color:#c0cec1;max-width:44ch}
 .product-page .quiet-button{color:#d7e7d8;min-height:44px}
 .product-page .quiet-button:hover{color:#fff}
+html.ventry-js .product-actions [data-copy-link][hidden]{display:inline-block!important;visibility:hidden}
 .product-page .share-status{color:#c4d7c3}
 .product-page .copy-fallback label{color:#cadac8}
 .product-page .ledger-stage{background:var(--ventry-forest);padding:clamp(24px,3.6vw,56px)}
