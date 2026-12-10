@@ -16,14 +16,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.security.cert.X509Certificate
+import java.time.Instant
 import org.json.JSONObject
 
-data class PendingPayment(val origin:String,val subscription:String,val event:String,val plan:String,val amount:Long)
+data class PendingPayment(val origin:String,val subscription:String,val event:String,val plan:String,val amount:Long,
+    val prepareAccess:Boolean=false)
 data class AdminState(
     val connected:Boolean=false,val busy:Boolean=false,val message:String="",val error:Boolean=false,
     val projects:List<Project> = emptyList(),val project:Project?=null,val plans:List<Plan> = emptyList(),
     val subscriptions:List<Subscription> = emptyList(),val next:String?=null,val release:ApprovedRelease?=null,
     val selected:Subscription?=null,val history:History=History(),val link:DeliveryLink?=null,val pending:PendingPayment?=null,
+    val saleNeedsRefreshFor:String?=null,
     val activations:List<ActivationRecord> = emptyList(),val activation:ActivationCode?=null,
     val labels:Map<String,String> = emptyMap(),val savedConnection:Boolean=false,
     val serverDesk:Boolean=false,val deskQuery:String="",val deskFilter:String="all",
@@ -48,11 +51,12 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
         val raw=prefs.getString("payment",null) ?: return null
         val j=JSONObject(raw)
         return PendingPayment(j.getString("origin"),Contract.uuid(j.getString("subscription")),
-            Contract.uuid(j.getString("event")),j.getString("plan"),j.getLong("amount"))
+            Contract.uuid(j.getString("event")),j.getString("plan"),j.getLong("amount"),j.optBoolean("prepare_access"))
     }
     private fun save(p:PendingPayment) {
         check(prefs.edit().putString("payment",JSONObject().apply {
             put("origin",p.origin);put("subscription",p.subscription);put("event",p.event);put("plan",p.plan);put("amount",p.amount)
+            put("prepare_access",p.prepareAccess)
         }.toString()).commit())
     }
     private fun clear() { check(prefs.edit().remove("payment").commit()) }
@@ -181,6 +185,7 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
         publish(owner){it.copy(projects=all,project=p,plans=plans,subscriptions=rows,
             next=if(rows.size==100)rows.last().id else null,release=release,selected=selected,history=h,
             pending=pending(),link=if(keep==it.selected?.id && it.link?.releaseSha==release?.sha)it.link else null,activations=activations,
+            saleNeedsRefreshFor=it.saleNeedsRefreshFor?.takeUnless{entry->entry==selected?.id},
             labels=labels.read(labelScope,code),serverDesk=online,deskQuery=if(online)q else "",deskFilter=if(online)filter else "all",
             revenue=revenue,revenueDays=days,customerCard=card,paymentNext=if(full?.size==100)full.last().id else null,
             activation=if(keep==it.selected?.id)it.activation else null)}
@@ -272,6 +277,7 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
         val full=if(online)client().paymentPage(s.id) else null
         val h=client().history(s.id).let{if(full!=null)it.copy(payments=full) else it};val a=client().activations(s.id)
         publish(owner){it.copy(selected=s,history=h,link=null,pending=pending(),activation=null,activations=a,
+            saleNeedsRefreshFor=it.saleNeedsRefreshFor?.takeUnless{entry->entry==s.id},
             customerCard=card,paymentNext=if(full?.size==100)full.last().id else null)}
     }
     fun createSubscription(id:String,customer:String,name:String)=task{owner->
@@ -293,24 +299,57 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
         client().bind(s.id,event,s.installation,device);projectData(owner,s.product,s.id)
         publish(owner){it.copy(message="Привязка сохранена")}
     }
-    fun confirmPayment(plan:Plan)=task{owner->
-        val s=checkNotNull(mutable.value.selected)
-        require(plan.enabled && plan in mutable.value.plans)
+    fun confirmPayment(plan:Plan,prepareAccess:Boolean=false)=task{owner->
+        val state=mutable.value
+        val s=checkNotNull(state.selected)
+        require(plan.enabled && plan in state.plans)
+        require(!prepareAccess || (plan.kopecks>0 && plan.code!="trial"))
+        check(state.saleNeedsRefreshFor!=s.id)
         check(pending()==null)
-        val p=PendingPayment(origin,s.id,Contract.newId(),plan.code,plan.kopecks)
+        val p=PendingPayment(origin,s.id,Contract.newId(),plan.code,plan.kopecks,prepareAccess)
         save(p);publish(owner){it.copy(pending=p)}
-        client().grant(s.id,p.event,plan,p.amount)
-        if(owner!=generation)return@task
-        clear();publish(owner){it.copy(pending=null,message="Начисление подтверждено")}
-        projectData(owner,s.product,s.id)
+        applyPayment(owner,s,p)
     }
     fun retryPayment()=task{owner->
         val p=checkNotNull(pending());require(p.origin==origin)
-        val c=client();val s=c.subscription(p.subscription)
-        c.grant(s.id,p.event,Plan(p.plan,p.amount,true),p.amount)
-        if(owner!=generation)return@task
-        clear();publish(owner){it.copy(pending=null,message="Начисление подтверждено")}
-        projectData(owner,s.product,s.id)
+        applyPayment(owner,client().subscription(p.subscription),p)
+    }
+    private suspend fun applyPayment(owner:Long,s:Subscription,p:PendingPayment) {
+        check(s.id==p.subscription)
+        client().grant(s.id,p.event,Plan(p.plan,p.amount,true),p.amount)
+        if(owner!=generation)return
+        clear()
+        publish(owner){it.copy(pending=null,message="Начисление подтверждено")}
+        if(p.prepareAccess) preparePaidAccess(owner,s,paymentConfirmed=true)
+        else projectData(owner,s.product,s.id)
+    }
+    fun preparePaidAccess()=task{owner->
+        val s=checkNotNull(mutable.value.selected)
+        check(pending()?.subscription!=s.id)
+        preparePaidAccess(owner,s,paymentConfirmed=false)
+    }
+    private suspend fun preparePaidAccess(owner:Long,s:Subscription,paymentConfirmed:Boolean) {
+        val prefix=if(paymentConfirmed)"Оплата подтверждена. " else ""
+        try{
+            projectData(owner,s.product,s.id)
+            if(owner!=generation)return
+            val current=mutable.value
+            val refreshed=checkNotNull(current.selected)
+            val message=when{
+                refreshed.installation!=null -> "Оплаченный срок доступен на привязанном устройстве."
+                refreshed.status!="awaiting_activation" -> "Проверьте срок подписки."
+                current.activations.any{it.isPending(Instant.now())} -> "У клиента уже есть действующий код. Откройте вкладку «Лицензия»."
+                else -> {
+                    createActivation(owner,refreshed,trial=false,message=prefix+"Код готов к отправке.")
+                    return
+                }
+            }
+            publish(owner){it.copy(message=prefix+message)}
+        }catch(e:Exception){
+            if(e is CancellationException || (e is DeliveryApi.Failure && e.status==401))throw e
+            publish(owner){it.copy(saleNeedsRefreshFor=s.id,error=true,
+                message=prefix+"Статус выдачи не подтверждён. Обновите данные перед повтором.")}
+        }
     }
     fun discardPending()=task{owner->clear();publish(owner){it.copy(pending=null,message="Локальный журнал очищен. Серверные операции не изменены.")}}
     fun issue(expectedSha:String)=task{owner->
@@ -330,19 +369,21 @@ class AdminViewModel(application:Application):AndroidViewModel(application) {
     }
     fun issueActivation(trial:Boolean)=task{owner->
         val s=checkNotNull(mutable.value.selected)
-        val a=try{client().issueActivation(s.id,Contract.newId(),trial)}
+        check(mutable.value.saleNeedsRefreshFor!=s.id)
+        try{createActivation(owner,s,trial,"Код активации создан")}
         catch(e:DeliveryApi.Failure){
             if(e.status!=409)throw e
             projectData(owner,s.product,s.id)
             publish(owner){it.copy(error=true,message="Код не выдан. Проверьте срок подписки и действующий код.")}
-            return@task
         }
         catch(_:SocketTimeoutException){
             publish(owner){it.copy(error=true,message="Сервер не ответил. Нажмите «Обновить статус» перед повторной выдачей.")}
-            return@task
         }
+    }
+    private suspend fun createActivation(owner:Long,s:Subscription,trial:Boolean,message:String) {
+        val a=client().issueActivation(s.id,Contract.newId(),trial)
         val created=ActivationRecord(a.id,a.expires,a.trial,consumed=false,revoked=false)
-        publish(owner){it.copy(activation=a,activations=listOf(created)+it.activations,message="Код активации создан")}
+        publish(owner){it.copy(activation=a,activations=listOf(created)+it.activations,message=message)}
     }
     fun revokeActivation(event:String)=task{owner->
         val s=checkNotNull(mutable.value.selected)

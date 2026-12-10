@@ -25,11 +25,7 @@ class StagingIntegrationTest {
         compose.onNodeWithTag(tag).performClick()
     }
 
-    @Test fun nativeUiLoadsRealProjectsAndPlans() {
-        assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
-        compose.onNodeWithTag("import_connection_profile").assertExists()
-        compose.onNodeWithTag("server").assertDoesNotExist()
-        compose.onNodeWithTag("token").assertDoesNotExist()
+    private fun openRaschet() {
         compose.onNodeWithTag("login_content").performScrollToNode(hasTestTag("manual_login"))
         compose.onNodeWithTag("manual_login").performClick()
         compose.onNodeWithText("Выбрать сертификат сервера").assertDoesNotExist()
@@ -38,11 +34,10 @@ class StagingIntegrationTest {
         compose.onNodeWithTag("connect").performScrollTo().performClick()
         compose.waitUntil(30_000){compose.onAllNodesWithTag("project_raschet").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("project_raschet").performClick()
-        compose.waitUntil(30_000){compose.onAllNodesWithText("Тарифы").fetchSemanticsNodes().isNotEmpty()}
-        compose.onNodeWithText("Тарифы").performClick()
-        compose.onNodeWithText("299,00 ₽").assertExists()
-        compose.onNodeWithText("Подписки").performClick()
-        val name="QA магазин "+Contract.newId().take(8)
+        waitText("Тарифы")
+    }
+
+    private fun createNamedSubscription(name:String) {
         compose.onNodeWithTag("project_content").performScrollToNode(hasText("Создать подписку"))
         compose.onNodeWithText("Создать подписку").performClick()
         compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("new_customer_name"))
@@ -51,11 +46,25 @@ class StagingIntegrationTest {
         compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("create_subscription"))
         compose.onNodeWithTag("create_subscription").performClick()
         waitText("Подписка создана")
+    }
+
+    @Test fun nativeUiLoadsRealProjectsAndPlans() {
+        assertTrue(compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        compose.onNodeWithTag("import_connection_profile").assertExists()
+        compose.onNodeWithTag("server").assertDoesNotExist()
+        compose.onNodeWithTag("token").assertDoesNotExist()
+        openRaschet()
+        compose.onNodeWithText("Тарифы").performClick()
+        compose.onNodeWithText("299,00 ₽").assertExists()
+        compose.onNodeWithText("Подписки").performClick()
+        val name="QA магазин "+Contract.newId().take(8)
+        createNamedSubscription(name)
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("customer_label"))
         compose.onNodeWithTag("customer_label").assertTextContains(name)
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("subscription_action_activation"))
         compose.onNodeWithTag("subscription_action_activation").assertExists()
         compose.onNodeWithTag("subscription_action_download").assertExists()
+        detailClick("subscription_action_activation")
         detailClick("issue_trial")
         compose.onNodeWithText("Выдать пробный доступ?").assertExists()
         compose.onNodeWithText("Отмена").performClick()
@@ -106,6 +115,54 @@ class StagingIntegrationTest {
         compose.onNodeWithTag("manual_login").assertExists()
         compose.onNodeWithTag("token").assertDoesNotExist()
         compose.onNodeWithTag("saved_connect").assertDoesNotExist()
+    }
+
+    @Test fun salePreparesAccessAndRenewalKeepsTheSameDevice() {
+        openRaschet()
+        val name="QA продажа "+Contract.newId().take(8)
+        createNamedSubscription(name)
+        fun confirmSale(){
+            detailClick("sale_plan")
+            compose.onNodeWithText("1 месяц · 299,00 ₽").performClick()
+            detailClick("sale_confirm_payment")
+            compose.onNodeWithText("Подтвердить").performClick()
+        }
+        confirmSale()
+        waitText("Оплата подтверждена. Код готов к отправке.")
+        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("sale_share"))
+        compose.onNodeWithTag("sale_share").assertIsEnabled()
+        compose.onNodeWithTag("sale_confirm_payment").assertDoesNotExist()
+
+        val installation=Contract.newId()
+        val firstCode=runBlocking{
+            val api=DeliveryApi(origin(),key(),true).openSession()
+            try{
+                val subscription=api.desk("raschet",name).single()
+                assertEquals("awaiting_activation",subscription.status)
+                assertEquals(1,api.paymentPage(subscription.id).size)
+                val activation=api.activations(subscription.id).single()
+                assertFalse(activation.trial)
+                api.bind(subscription.id,Contract.newId(),null,installation)
+                activation.id
+            }finally{api.closeSession()}
+        }
+        detailClick("subscription_action_activation")
+        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasText("Обновить статус"))
+        compose.onNodeWithText("Обновить статус").performClick()
+        waitText("Данные обновлены")
+        detailClick("subscription_action_sale")
+        confirmSale()
+        waitText("Оплата подтверждена. Оплаченный срок доступен на привязанном устройстве.")
+        compose.onNodeWithTag("sale_share").assertDoesNotExist()
+        runBlocking{
+            val api=DeliveryApi(origin(),key(),true).openSession()
+            try{
+                val subscription=api.desk("raschet",name).single()
+                assertEquals(installation,subscription.installation)
+                assertEquals(2,api.paymentPage(subscription.id).size)
+                assertEquals(firstCode,api.activations(subscription.id).single().id)
+            }finally{api.closeSession()}
+        }
     }
 
     @Test fun nativeTransportAgainstRealDatabase() = runBlocking {
