@@ -70,7 +70,6 @@ button:disabled { opacity: .65; cursor: wait; }
   .product-copy { padding: 22px; }
   .ledger-stage { padding: 16px; }
 }
-.legal-intro { padding-block: clamp(46px, 7vw, 100px) clamp(26px, 4vw, 52px); }
 .legal-kicker {
   font-size: 12px;
   letter-spacing: .14em;
@@ -80,8 +79,6 @@ button:disabled { opacity: .65; cursor: wait; }
 }
 .legal-intro h1 {
   margin-top: 14px;
-  font-size: clamp(41px, 6vw, 78px);
-  max-width: 17ch;
 }
 .legal-lead {
   max-width: 54ch;

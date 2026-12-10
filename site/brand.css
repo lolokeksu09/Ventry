@@ -13,6 +13,7 @@
   --ventry-field-bg: #050907;
   --ventry-action-font: 600 14px/1.4 var(--ventry-sans);
   --ventry-page-title: clamp(36px,5.3vw,72px);
+  --ventry-page-start: clamp(28px,5vw,68px);
   --ventry-focus-width: 2px;
   --ventry-focus-offset: 3px;
   --ventry-field-focus-offset: 2px;
@@ -96,26 +97,30 @@
 }
 
 
+/* The informational pages share a title scale and a starting inset. */
+:is(.section-page .frame,.document-page .legal-intro,.resource-heading){padding-block-start:var(--ventry-page-start)}
+:is(.section-page,.legal-intro,.resource-heading) h1{font:400 var(--ventry-page-title)/1.1 var(--ventry-display);letter-spacing:-.035em;overflow-wrap:break-word}
+@media(max-width:800px){:root{--ventry-page-start:24px}}
+
 /* Shared controls: corporate metrics and fields, plus theme-aware primary paint.
    Product and demo layout/density remain owned by their page stylesheets. */
 .hero-primary,.primary-button,.primary{background:var(--ventry-primary);color:var(--ventry-on-primary)}
 .hero-primary:hover,.primary-button:hover,.primary:hover{background:var(--ventry-primary-hover);color:var(--ventry-on-primary)}
 .hero-primary,.primary-button{border:1px solid transparent}
-.hero-secondary{border:1px solid var(--ventry-control-border);color:var(--ventry-text)}
-.hero-secondary:hover{background:var(--ventry-control-hover)}
-.opening-actions a,.work-actions a,.about-actions a,.method-next a,.request-actions :is(a,button),.primary-button{min-height:var(--ventry-action-height);border-radius:var(--ventry-control-radius);font:var(--ventry-action-font)}
+.hero-secondary{display:inline-flex;align-items:center;justify-content:center;padding:10px 18px;text-align:center;background:transparent;border:1px solid var(--ventry-control-border);color:var(--ventry-text)}
+.opening-actions a,.work-actions a,.about-actions a,.method-next a,.request-actions :is(a,button),.primary-button,.hero-secondary{min-height:var(--ventry-action-height);border-radius:var(--ventry-control-radius);font:var(--ventry-action-font)}
 .request-composer :is(select,textarea),.request-context input,.knowledge-search-row input,.copy-fallback input{min-width:0;background:var(--ventry-field-bg);border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);color:var(--ventry-text);font:inherit;font-size:var(--ventry-field-font-size);min-height:var(--ventry-field-height)}
 :where(body.ventry-amoled,body.product-page,body.document-page) :focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-focus-offset)}
 .request-composer :is(select,textarea):focus-visible,.request-context input:focus-visible,.knowledge-search-row input:focus-visible,.copy-fallback input:focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-field-focus-offset)}
 @media(prefers-reduced-motion:no-preference){.hero-primary,.hero-secondary,.primary-button{transition:background-color var(--ventry-motion-duration) ease,color var(--ventry-motion-duration) ease}}
 /* Shared secondary controls, selected states and panel recipes.
    Context-specific geometry (gallery, calendar, compact statistics, print) stays local. */
-:where(.copy-email,.knowledge-reset,.knowledge-filters button,.screen-dialog-navigation button,.hero-secondary){border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);min-height:var(--ventry-touch-min)}
+:where(.copy-email,.knowledge-reset,.knowledge-filters button,.screen-dialog-navigation button){border:1px solid var(--ventry-control-border);border-radius:var(--ventry-control-radius);min-height:var(--ventry-touch-min)}
 :is(.copy-email,.knowledge-reset,.knowledge-filters button,.screen-dialog-navigation button,.hero-secondary):hover:not(:disabled):not([aria-pressed=true]){background:var(--ventry-control-hover);color:var(--ventry-text)}
 .knowledge-filters button[aria-pressed=true]{background:var(--ventry-primary);color:var(--ventry-on-primary);border-color:var(--ventry-primary)}
-:where(.request-composer,.ledger-example,.candidate-summary,.raschet-theme .card,.raschet-theme .demo-guide,.raschet-theme .scenario-panel){background:var(--ventry-panel-bg);border:1px solid var(--ventry-panel-border)}
+:where(.request-composer,.ledger-example,.guided-demo,.candidate-summary,.raschet-theme .card,.raschet-theme .demo-guide,.raschet-theme .scenario-panel){background:var(--ventry-panel-bg);border:1px solid var(--ventry-panel-border)}
 :where(.request-composer,.raschet-theme .card){border-radius:var(--ventry-panel-radius)}
-:where(.resource-note,.candidate-summary,.raschet-theme .scenario-panel){border-left:3px solid var(--ventry-green)}
+:where(.resource-note,.guided-demo,.candidate-summary,.raschet-theme .scenario-panel){border-inline-start:3px solid var(--ventry-green)}
 :where(.raschet-theme) :is(input,select,textarea){min-width:0;color:var(--ventry-field-text);background:var(--ventry-field-bg);border:1px solid var(--ventry-field-border);border-radius:var(--ventry-control-radius);font:inherit;min-height:var(--ventry-field-height)}
 :where(.raschet-theme) :is(input,select,textarea):focus-visible{outline:var(--ventry-focus-width) solid var(--ventry-focus);outline-offset:var(--ventry-field-focus-offset)}
 :where(.raschet-theme) .secondary{background:var(--ventry-panel-bg);color:var(--green);border:1px solid var(--ventry-panel-border)}

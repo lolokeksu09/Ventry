@@ -232,7 +232,7 @@ try:
         assert len(driver.find_elements(By.CSS_SELECTOR, ".work-summary")) == 0
         assert js("return document.querySelector('.demo-boundary-grid article:first-child a').pathname") == "/raschet/"
         assert js("return document.querySelector('.demo-boundary-grid article:last-child a.primary-button').pathname") == "/contact/"
-        assert js("""return [...document.querySelectorAll('.product-actions a.quiet-button, .demo-boundary-grid article:last-child a.primary-button')].every(a=>{
+        assert js("""return [...document.querySelectorAll('.product-actions a.hero-secondary, .demo-boundary-grid article:last-child a.primary-button')].every(a=>{
             const u=new URL(a.href);
             return u.pathname==='/contact/'&&u.searchParams.get('topic')==='raschet'&&u.searchParams.get('purpose')==='first'&&u.hash==='#request';
         })""")
@@ -249,6 +249,9 @@ try:
         assert js("""const rows=[...document.querySelectorAll('.ledger-example [data-example-amount]')];return rows.length===3&&Number(rows[0].dataset.exampleAmount)-Number(rows[1].dataset.exampleAmount)===Number(rows[2].dataset.exampleAmount)&&rows[2].textContent==='1 000 ₽'"""), "Illustrative ledger arithmetic"
         assert js("return document.querySelector('.ledger-example').innerText.includes('Вымышленные данные')")
         assert js("return document.querySelector('.ledger-example').innerText.includes('не данные из приложения')")
+        assert js("""const guide=getComputedStyle(document.querySelector('.guided-demo')), example=getComputedStyle(document.querySelector('.ledger-example'));
+            return guide.backgroundColor===example.backgroundColor&&guide.borderRightColor===example.borderRightColor&&
+              guide.borderRightWidth===example.borderRightWidth&&guide.borderInlineStartColor===example.borderTopColor;""")
         assert js("""return [...document.querySelectorAll('.scenario-grid a')].every(a=>{const u=new URL(a.href),r=a.getBoundingClientRect();return u.pathname==='/raschet/'&&u.searchParams.get('demo')==='1'&&r.height>=44&&r.left>=0&&r.right<=innerWidth})""")
         assert js("""const table=document.querySelector('.product-comparison');return table.tHead.rows[0].cells.length===3&&table.tBodies[0].rows.length===5&&[...table.tBodies[0].rows].every(row=>row.cells.length===3&&row.cells[0].scope==='row')""")
         assert js("""const table=document.querySelector('.product-comparison');return [...table.querySelectorAll('th,td')].every(cell=>{const r=cell.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&cell.scrollWidth<=cell.clientWidth+1})"""), "Comparison must fit every viewport"
@@ -376,7 +379,9 @@ try:
         footer_baseline = None
         skip_baseline = None
         primary_baseline = None
+        secondary_baseline = None
         field_baseline = None
+        intro_baseline = None
         design_signatures = {}
         for route in corporate_routes:
             load(route, width, height)
@@ -390,6 +395,10 @@ try:
                 const c=getComputedStyle(e),r=e.getBoundingClientRect();
                 return {bg:c.backgroundColor,color:c.color,radius:c.borderRadius,minHeight:c.minHeight,font:c.fontFamily,size:c.fontSize,weight:c.fontWeight,line:c.lineHeight,h:Math.round(r.height)};
               }),
+              secondary:[...document.querySelectorAll('main .hero-secondary')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
+                const c=getComputedStyle(e),r=e.getBoundingClientRect();
+                return {bg:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,minHeight:c.minHeight,font:c.fontFamily,size:c.fontSize,weight:c.fontWeight,line:c.lineHeight,h:Math.round(r.height)};
+              }),
               fields:[...document.querySelectorAll('.knowledge-search-row input,#request-topic,#request-purpose,#request-device,#request-android,#request-version')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{
                 const c=getComputedStyle(e);return {bg:c.backgroundColor,color:c.color,border:c.borderTopColor,radius:c.borderRadius,minHeight:c.minHeight,size:c.fontSize};
               })
@@ -401,14 +410,33 @@ try:
                     primary_baseline = item
                 assert item == primary_baseline, (width,route,item,primary_baseline)
                 assert item == {"bg":"rgb(241, 240, 232)","color":"rgb(20, 51, 35)","radius":"6px","minHeight":"46px","font":'"Golos Text", system-ui, sans-serif',"size":"14px","weight":"600","line":"19.6px"}, (width,route,item,"accepted V-11 primary baseline")
+            for item in signature_controls["secondary"]:
+                height_actual = item.pop("h")
+                assert height_actual >= 46, (width,route,item,height_actual)
+                if secondary_baseline is None:
+                    secondary_baseline = item
+                assert item == secondary_baseline, (width,route,item,secondary_baseline)
+                assert item == {"bg":"rgba(0, 0, 0, 0)","color":"rgb(238, 242, 233)","border":"rgb(85, 118, 98)","radius":"6px","minHeight":"46px","font":'"Golos Text", system-ui, sans-serif',"size":"14px","weight":"600","line":"19.6px"}, (width,route,item,"shared secondary action")
             for item in signature_controls["fields"]:
                 if field_baseline is None:
                     field_baseline = item
                 assert item == field_baseline, (width,route,item,field_baseline)
                 assert item == {"bg":"rgb(5, 9, 7)","color":"rgb(238, 242, 233)","border":"rgb(85, 118, 98)","radius":"6px","minHeight":"48px","size":"16px"}, (width,route,item,"accepted V-11 field baseline")
+            if route not in ("/", "/projects/raschet/"):
+                intro = js("""const block=document.querySelector('.section-page #main > .frame,.document-page .legal-intro,.resource-heading');
+                    const title=block.querySelector('h1'),r=block.getBoundingClientRect(),t=title.getBoundingClientRect(),c=getComputedStyle(title);
+                    return {x:Math.round(r.x),w:Math.round(r.width),
+                        top:Math.round(r.top+parseFloat(getComputedStyle(block).paddingTop)-document.querySelector('.ventry-header').getBoundingClientRect().bottom),
+                        titleInset:Math.round(t.left-r.left), font:c.fontFamily,size:c.fontSize,line:c.lineHeight,
+                        weight:c.fontWeight,tracking:c.letterSpacing,color:c.color};""")
+                if intro_baseline is None:
+                    intro_baseline = intro
+                assert intro == intro_baseline, (width,route,intro,intro_baseline)
+                assert intro["titleInset"] == 0 and intro["weight"] == "400", (width,route,intro)
+                design_signatures[route] = {"intro": intro, **signature_controls}
             if route == "/contact/":
                 assert js("""const e=document.querySelector('#request-message'),c=getComputedStyle(e);return c.backgroundColor==='rgb(5, 9, 7)'&&c.color==='rgb(238, 242, 233)'&&c.borderRadius==='6px'&&c.fontSize==='16px'&&parseFloat(c.minHeight)>=112""")
-            design_signatures[route] = signature_controls
+            design_signatures.setdefault(route, signature_controls)
             if width <= 930:
                 driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle").click()
                 assert js("return document.querySelector('.ventry-menu-toggle').getAttribute('aria-expanded')") == "true"
@@ -451,19 +479,24 @@ try:
             assert js("return document.querySelector('.ventry-skip').getBoundingClientRect().bottom <= 0"), (width,route,"skip still visible")
         report[str(width)]["design_tokens"] = design_signatures
     report["shared_action_and_field_tokens"] = "PASS"
+    report["shared_informational_page_intro"] = "PASS"
     report["shared_header_cross_page"] = "PASS"
     report["shared_footer_and_skip_cross_page"] = "PASS"
 
     # Test real computed hover/focus states, not token names or screenshots alone.
     for width,height in ((390,844),(1440,900)):
-        for route,selector in (("/",".hero-primary"),("/projects/raschet/",".primary-button"),("/contact/","#request-mail")):
+        for route,selector,hover in (("/",".hero-primary","rgb(206, 229, 204)"),
+                                     ("/projects/raschet/",".primary-button","rgb(206, 229, 204)"),
+                                     ("/",".hero-secondary","rgb(20, 39, 28)"),
+                                     ("/projects/raschet/",".hero-secondary","rgb(20, 39, 28)"),
+                                     ("/contact/","#request-mail","rgb(206, 229, 204)")):
             load(route,width,height)
             action=driver.find_element(By.CSS_SELECTOR,selector)
             driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",action)
             point=driver.execute_script("const r=arguments[0].getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}",action)
             if width > 800:
                 driver.execute_cdp_cmd("Input.dispatchMouseEvent",{"type":"mouseMoved",**point})
-                assert driver.execute_script("return getComputedStyle(arguments[0]).backgroundColor==='rgb(206, 229, 204)'",action), (width,route,"hover paint")
+                assert driver.execute_script("return getComputedStyle(arguments[0]).backgroundColor===arguments[1]",action,hover), (width,route,selector,"hover paint")
             driver.execute_cdp_cmd("Input.dispatchMouseEvent",{"type":"mouseMoved","x":0,"y":0})
             # Tab establishes keyboard modality, then target receives focus without an action.
             driver.switch_to.active_element.send_keys(Keys.TAB)
@@ -655,7 +688,7 @@ try:
         assert js("""return new URLSearchParams(document.querySelector(\'#request-mail\').getAttribute(\'href\').split(\'?\')[1]).get(\'body\')===\'\'""")
     report["apk_request_purpose"] = "PASS"
     load("/projects/raschet/",390,844)
-    driver.find_element(By.CSS_SELECTOR, ".product-actions a.quiet-button").click()
+    driver.find_element(By.CSS_SELECTOR, ".product-actions a.hero-secondary").click()
     wait.until(lambda _: js("return document.querySelector('#request-purpose')?.value") == "first")
     assert js("return location.pathname==='/contact/' && location.hash==='#request'")
     assert js("return document.querySelector('#request-help').hash") == "#get-app"
