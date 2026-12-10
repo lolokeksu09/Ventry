@@ -8,7 +8,7 @@ adb install -r admin-android/app/build/outputs/apk/androidTest/debug/app-debug-a
 operator="$(cat "$RUNNER_TEMP/ventry-admin-token")"
 adb shell am instrument -w -e class dev.ventry.admin.StagingIntegrationTest -e origin http://127.0.0.1:18081 -e operator "$operator" \
     dev.ventry.admin.staging.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ventry-admin-instrumentation.txt"
-grep -Eq 'OK \(2 tests\)' "$RUNNER_TEMP/ventry-admin-instrumentation.txt"
+grep -Eq 'OK \(3 tests\)' "$RUNNER_TEMP/ventry-admin-instrumentation.txt"
 echo VENTRY_ADMIN_REAL_API_EMULATOR_PASS
 
 adb reverse tcp:2222 tcp:2222
