@@ -55,6 +55,7 @@ class StagingIntegrationTest {
         compose.onNodeWithText("Создать подписку").performClick()
         compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("new_customer_name"))
         compose.onNodeWithTag("new_customer_name").performTextInput(name)
+        compose.onNodeWithTag("new_customer_name").performImeAction()
         compose.onNodeWithTag("customer_id").assertDoesNotExist()
         compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("create_subscription"))
         activate(compose.onNodeWithTag("create_subscription"))
