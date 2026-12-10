@@ -118,9 +118,18 @@ class StagingIntegrationTest {
     }
 
     @Test fun salePreparesAccessAndRenewalKeepsTheSameDevice() {
+        val subscriptionId=Contract.newId()
+        runBlocking{
+            val api=DeliveryApi(origin(),key(),true).openSession()
+            try{
+                api.createSubscription("raschet",subscriptionId,Contract.newId())
+            }finally{api.closeSession()}
+        }
         openRaschet()
-        val name="QA продажа "+Contract.newId().take(8)
-        createNamedSubscription(name)
+        val row="subscription_"+subscriptionId
+        compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag(row))
+        compose.onNodeWithTag(row).performClick()
+        compose.waitUntil(30_000){compose.onAllNodesWithTag("subscription_detail").fetchSemanticsNodes().isNotEmpty()}
         fun confirmSale(){
             detailClick("sale_plan")
             compose.onNodeWithText("1 месяц · 299,00 ₽").performClick()
@@ -137,7 +146,7 @@ class StagingIntegrationTest {
         val firstCode=runBlocking{
             val api=DeliveryApi(origin(),key(),true).openSession()
             try{
-                val subscription=api.desk("raschet",name).single()
+                val subscription=api.subscription(subscriptionId)
                 assertEquals("awaiting_activation",subscription.status)
                 assertEquals(1,api.paymentPage(subscription.id).size)
                 val activation=api.activations(subscription.id).single()
@@ -157,7 +166,7 @@ class StagingIntegrationTest {
         runBlocking{
             val api=DeliveryApi(origin(),key(),true).openSession()
             try{
-                val subscription=api.desk("raschet",name).single()
+                val subscription=api.subscription(subscriptionId)
                 assertEquals(installation,subscription.installation)
                 assertEquals(2,api.paymentPage(subscription.id).size)
                 assertEquals(firstCode,api.activations(subscription.id).single().id)
