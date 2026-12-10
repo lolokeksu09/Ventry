@@ -36,7 +36,7 @@ class StagingIntegrationTest {
         compose.onNodeWithTag("server").performTextInput(origin())
         compose.onNodeWithTag("token").performTextInput(key())
         compose.onNodeWithTag("connect").performScrollTo().performClick()
-        waitTag("project_raschet")
+        compose.waitUntil(30_000){compose.onAllNodesWithTag("project_raschet").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("project_raschet").performClick()
         compose.waitUntil(30_000){compose.onAllNodesWithText("Тарифы").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("Тарифы").performClick()
@@ -60,13 +60,13 @@ class StagingIntegrationTest {
         compose.onNodeWithText("Выдать пробный доступ?").assertExists()
         compose.onNodeWithText("Отмена").performClick()
         detailClick("issue_trial")
-        compose.onNodeWithText("Подтвердить",exact=true).performClick()
+        compose.onNodeWithText("Подтвердить").performClick()
         waitText("Код активации создан")
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag("share_activation"))
         compose.onNodeWithTag("share_activation").assertIsEnabled()
         compose.onNodeWithTag("issue_trial").assertDoesNotExist()
         detailClick("revoke_activation")
-        compose.onNodeWithText("Подтвердить",exact=true).performClick()
+        compose.onNodeWithText("Подтвердить").performClick()
         waitText("Код отозван")
         compose.onNodeWithTag("share_activation").assertDoesNotExist()
 
@@ -75,14 +75,14 @@ class StagingIntegrationTest {
             detailClick("payment_plan")
             compose.onNodeWithText("1 месяц · 299,00 ₽").performClick()
             detailClick("confirm_payment")
-            compose.onNodeWithText("Подтвердить",exact=true).performClick()
+            compose.onNodeWithText("Подтвердить").performClick()
             waitText("Начисление подтверждено")
             compose.waitUntil(30_000){compose.onAllNodes(hasTestTag("payment_plan") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithTag("payment_plan").assertTextContains("Выбрать")
         }
         detailClick("subscription_action_activation")
         detailClick("issue_paid")
-        compose.onNodeWithText("Подтвердить",exact=true).performClick()
+        compose.onNodeWithText("Подтвердить").performClick()
         waitText("Код активации создан")
         runBlocking{
             val api=DeliveryApi(origin(),key(),true).openSession()
