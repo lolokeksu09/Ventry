@@ -86,7 +86,8 @@ private fun AdminScreen(s:AdminState,vm:AdminViewModel){
         }
         HorizontalDivider(color=Line)
         if(s.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(s.message.isNotBlank())Text(s.message,Modifier.fillMaxWidth().padding(12.dp),color=if(s.error)MaterialTheme.colorScheme.error else Leaf)
+        if(s.message.isNotBlank())Text(s.message,Modifier.fillMaxWidth().padding(12.dp).testTag("admin_message"),
+            color=if(s.error)MaterialTheme.colorScheme.error else Leaf)
         Box(Modifier.weight(1f)){
             when{
                 !s.connected -> Login(s,vm)

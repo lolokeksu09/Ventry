@@ -1,6 +1,9 @@
 package dev.ventry.admin
 
 import android.view.WindowManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,11 +21,21 @@ class StagingIntegrationTest {
     private fun origin()=requireNotNull(args.getString("origin"))
     private fun key()=requireNotNull(args.getString("operator"))
     private fun waitText(text:String) {
-        compose.waitUntil(30_000){compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()}
+        try {
+            compose.waitUntil(30_000){compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()}
+        } catch(e:ComposeTimeoutException) {
+            val message=compose.onAllNodesWithTag("admin_message").fetchSemanticsNodes()
+                .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString(" "){it.text}
+            throw AssertionError("Expected text: $text. Admin status: ${message ?: "(empty)"}",e)
+        }
     }
     private fun detailClick(tag:String) {
         compose.onNodeWithTag("subscription_detail").performScrollToNode(hasTestTag(tag))
-        compose.onNodeWithTag(tag).performClick()
+        activate(compose.onNodeWithTag(tag))
+    }
+
+    private fun activate(node:SemanticsNodeInteraction) {
+        node.assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick){assertTrue(it())}
     }
 
     private fun openRaschet() {
@@ -44,7 +57,7 @@ class StagingIntegrationTest {
         compose.onNodeWithTag("new_customer_name").performTextInput(name)
         compose.onNodeWithTag("customer_id").assertDoesNotExist()
         compose.onNodeWithTag("project_content").performScrollToNode(hasTestTag("create_subscription"))
-        compose.onNodeWithTag("create_subscription").performClick()
+        activate(compose.onNodeWithTag("create_subscription"))
         waitText("Подписка создана")
     }
 
@@ -132,9 +145,9 @@ class StagingIntegrationTest {
         compose.waitUntil(30_000){compose.onAllNodesWithTag("subscription_detail").fetchSemanticsNodes().isNotEmpty()}
         fun confirmSale(){
             detailClick("sale_plan")
-            compose.onNodeWithText("1 месяц · 299,00 ₽").performClick()
+            activate(compose.onNodeWithText("1 месяц · 299,00 ₽"))
             detailClick("sale_confirm_payment")
-            compose.onNodeWithText("Подтвердить").performClick()
+            activate(compose.onNodeWithText("Подтвердить"))
         }
         confirmSale()
         waitText("Оплата подтверждена. Код готов к отправке.")
@@ -160,6 +173,8 @@ class StagingIntegrationTest {
         compose.onNodeWithText("Обновить статус").performClick()
         waitText("Данные обновлены")
         detailClick("subscription_action_sale")
+        compose.onNodeWithTag("subscription_detail").performScrollToNode(hasText("Продлить доступ"))
+        compose.onNodeWithText("Продлить доступ").assertIsDisplayed()
         confirmSale()
         waitText("Оплата подтверждена. Оплаченный срок доступен на привязанном устройстве.")
         compose.onNodeWithTag("sale_share").assertDoesNotExist()
