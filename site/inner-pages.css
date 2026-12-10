@@ -19,6 +19,7 @@ body.product-page,body.document-page{
 .product-page .product-description{font-size:15px;line-height:1.65;color:#c0cec1;max-width:44ch}
 .product-page .quiet-button{color:#d7e7d8;min-height:44px}
 .product-page .quiet-button:hover{color:#fff}
+html.ventry-js .product-actions [data-copy-link][hidden]{display:inline-block!important;visibility:hidden}
 .product-page .share-status{color:#c4d7c3}
 .product-page .copy-fallback label{color:#cadac8}
 .product-page .ledger-stage{background:var(--ventry-forest);padding:clamp(24px,3.6vw,56px)}
@@ -30,9 +31,9 @@ body.product-page,body.document-page{
 .product-page .faq-list details p{color:#b6c8b8;line-height:1.65}
 .product-page .text-link{color:#d2e5d0}
 .document-page .legal-main{width:100%}
-.document-page .legal-intro{padding-block:clamp(32px,5vw,70px) 24px}
+.document-page .legal-intro{padding-block-end:24px}
 .document-page .legal-kicker{font-size:12px;letter-spacing:.08em;color:#a6bca9}
-.document-page .legal-intro h1{font-family:var(--ventry-display);font-size:var(--ventry-page-title);font-weight:400;letter-spacing:-.033em;max-width:19ch;line-height:1.12}
+.document-page .legal-intro h1{max-width:19ch}
 .document-page .legal-lead{font-size:clamp(16px,1.7vw,20px);line-height:1.55;max-width:65ch;margin-top:17px}
 .document-page .legal-update{font-size:13px;color:#adc2af}
 .document-page .document-toc{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 28px}
@@ -55,7 +56,6 @@ body.product-page,body.document-page{
  .document-page .legal-section h2{margin-bottom:9px}
  .document-page .legal-section p{margin-top:11px;font-size:14px;line-height:1.7}
  .document-page .legal-body{margin-top:10px}
- .document-page .legal-intro{padding-top:27px}
  .document-page .document-toc{gap:7px;padding-bottom:23px}
  .document-page .document-toc a{font-size:12px}
  .product-page .product-copy{padding:24px 21px}
@@ -171,10 +171,8 @@ body.product-page,body.document-page{
 
 
 /* Ventry 3.0 resource centers share the established editorial design. */
-.resource-heading{padding-block:clamp(28px,5vw,68px) 0}
 .resource-breadcrumb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--ventry-muted);margin-bottom:20px}
 .resource-breadcrumb a{text-decoration:underline;text-underline-offset:3px}
-.resource-heading h1{font:400 var(--ventry-page-title)/1.1 var(--ventry-display);letter-spacing:-.04em}
 .resource-heading>p{font-size:clamp(15px,1.8vw,20px);color:var(--ventry-muted);max-width:64ch;margin:16px 0 25px}
 .resource-content{padding-bottom:18px}
 .resource-block{padding-block:clamp(24px,4vw,48px);border-bottom:1px solid var(--line)}
@@ -304,7 +302,6 @@ body.product-page,body.document-page{
 @media(max-width:800px){
  .knowledge-layout>.knowledge-index{padding:16px 0}
  .knowledge-layout>.knowledge-index nav{gap:0 12px}
- .resource-heading{padding-top:22px}
  .resource-heading>p{margin:12px 0 16px}
  .resource-content>[data-knowledge]:first-child{padding-top:18px}
  .product-page .product-copy{padding:20px 16px}
@@ -354,7 +351,7 @@ html.ventry-js [data-knowledge-controls][hidden]{display:block!important;visibil
 .ledger-example-total dt{font-weight:600;color:var(--ventry-text)}
 .ledger-example-total dd{color:var(--ventry-green);font-size:clamp(25px,3.8vw,40px);line-height:1.2}
 .ledger-example>p{margin-top:10px;font-size:12px;color:var(--ventry-muted);line-height:1.5}
-.guided-demo{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:14px 28px;align-items:center;margin-top:24px;padding:clamp(16px,2.4vw,28px);border-inline-start:3px solid var(--ventry-green);background:var(--ventry-surface)}
+.guided-demo{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:14px 28px;align-items:center;margin-top:24px;padding:clamp(16px,2.4vw,28px)}
 .guided-demo h3{font-size:clamp(20px,2.3vw,28px);line-height:1.25}
 .guided-demo-steps{display:flex;flex-wrap:wrap;gap:6px 26px;margin:10px 0 0;padding-inline-start:22px;color:var(--ventry-muted);font-size:14px;line-height:1.5}
 .guided-demo .primary-button{justify-self:start}

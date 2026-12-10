@@ -96,8 +96,7 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 
-.section-page .frame{padding-block:clamp(32px,7vw,96px);border-top:0}
-.section-page h1{font:400 var(--ventry-page-title)/1.1 var(--ventry-display);letter-spacing:-.035em;overflow-wrap:break-word}
+.section-page .frame{padding-block-end:clamp(32px,7vw,96px);border-top:0}
 .section-page .work h1{margin-bottom:20px}
 .section-page .body-link{text-decoration:underline;text-underline-offset:3px}
 
@@ -248,7 +247,6 @@ button{font:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}
  .work-resource-links{gap:0 12px}
  .work-preview{padding-top:12px}
  .work-preview>a{max-width:132px}
- .section-page .reach{padding-top:24px}
  .contact-workspace .request-composer{padding:16px}
 }
 @media(max-width:360px){.work-actions{grid-template-columns:1fr}}
