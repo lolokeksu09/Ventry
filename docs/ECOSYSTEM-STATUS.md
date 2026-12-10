@@ -1,15 +1,15 @@
 # Ventry — единое актуальное состояние
-## Состояние на 3 декабря 2026 года
+## Состояние на 10 декабря 2026 года
 
 | Компонент | Подтверждение |
 |---|---|
-| Публичный сайт | V-15 вошёл в `main` через [#130](https://github.com/lolokeksu09/Ventry/pull/130). Для ревизии `c493f2c` успешно завершился [workflow публикации сайта](https://github.com/lolokeksu09/Ventry/actions/runs/46744073617). |
-| Delivery и общая книга | [#137](https://github.com/lolokeksu09/Ventry/pull/137) вошёл в `main` на `7c75331`. Управление устройствами, ролями и журналом прошло [серверный CI](https://github.com/lolokeksu09/Ventry/actions/runs/46916097461) в изолированной среде. [#139](https://github.com/lolokeksu09/Ventry/pull/139) и зависящий от него [#141](https://github.com/lolokeksu09/Ventry/pull/141) на дату снимка открыты. |
-| Android-клиент | [dolg-book #83](https://github.com/lolokeksu09/dolg-book/pull/83) объединил клиентские сценарии. Ревизия, статус подписанной сборки и APK для приёмки указаны в [точке продолжения «Расчёта»](https://github.com/lolokeksu09/dolg-book/blob/main/docs/CONTINUATION.md). |
+| Публичный сайт | Ревизия `5ffcbd4` опубликована на VDS. [Проверка HTTPS и обновлённых пакетов Caddy](https://github.com/lolokeksu09/Ventry/actions/runs/48532474885/job/149104983187) прошла. |
+| Delivery и общая книга | Регистрация и ротация ключей [#139](https://github.com/lolokeksu09/Ventry/pull/139) вошли в `main` на `29448ed`, привязка к сессии активации [#141](https://github.com/lolokeksu09/Ventry/pull/141) — на `33cb931`. [Изолированный серверный CI](https://github.com/lolokeksu09/Ventry/actions/runs/48537279267) подтвердил регистрацию устройств, проверку ролей и синхронизацию на синтетических данных. Доступ через production и приёмку на двух физических устройствах проверяют отдельно. |
+| Android-клиент | Подписан и проверен `0.31.0-beta.36` (versionCode 71, `dolg-book` `06ec7e2`). [Точка продолжения](https://github.com/lolokeksu09/dolg-book/blob/main/docs/CONTINUATION.md) содержит ссылку на артефакт, хеш и статус приёмки. Физическая установка и выдача этого кандидата через Delivery ещё требуют проверки. |
 
 Для продолжения работ сверяйте конкретный компонент, его ревизию и среду. Открытые проверки общей книги перечислены в [серверном контракте](RASCHET-SHARED-BOOK.md).
 
-7 декабря [Trivy](https://github.com/lolokeksu09/Ventry/actions/runs/47835063815) нашёл в образе Caddy семь записей HIGH по трём CVE в пакетах BusyBox и OpenSSL. Минимальные версии с исправлениями заданы в [`deploy/Dockerfile`](../deploy/Dockerfile). Фактический результат проверяют аудит нового образа и штатный деплой на VDS.
+7 декабря [Trivy](https://github.com/lolokeksu09/Ventry/actions/runs/47835063815) нашёл в образе Caddy семь записей HIGH по трём CVE в пакетах BusyBox и OpenSSL. После обновления пакетов [аудит образа `5ffcbd4`](https://github.com/lolokeksu09/Ventry/actions/runs/48532475033) показал 0 устранимых HIGH/CRITICAL.
 
 ## Архитектура
 | Компонент | Источник истины | Назначение |
