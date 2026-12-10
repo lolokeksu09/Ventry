@@ -86,7 +86,8 @@ private fun AdminScreen(s:AdminState,vm:AdminViewModel){
         }
         HorizontalDivider(color=Line)
         if(s.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        if(s.message.isNotBlank())Text(s.message,Modifier.fillMaxWidth().padding(12.dp),color=if(s.error)MaterialTheme.colorScheme.error else Leaf)
+        if(s.message.isNotBlank())Text(s.message,Modifier.fillMaxWidth().padding(12.dp).testTag("admin_message"),
+            color=if(s.error)MaterialTheme.colorScheme.error else Leaf)
         Box(Modifier.weight(1f)){
             when{
                 !s.connected -> Login(s,vm)
@@ -419,7 +420,7 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
                                 Field("ID подписки",subscription,{subscription=it},!s.busy,"subscription_id")
                                 Secondary("Новые идентификаторы",!s.busy){customer=Contract.newId();subscription=Contract.newId()}
                             }
-                            Action("Создать и открыть лицензию",!s.busy,"create_subscription"){
+                            Action("Создать подписку",!s.busy,"create_subscription"){
                                 vm.createSubscription(subscription,customer,customerName)
                             }
                         }
@@ -470,9 +471,54 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
 }
 
 @Composable
+private fun SalePanel(
+    state:AdminState, subscription:Subscription, projectTitle:String, planCode:String,
+    choosePlan:(String)->Unit, confirmPayment:()->Unit, prepareAccess:()->Unit,
+    openLicense:()->Unit, refresh:()->Unit, share:(String)->Unit
+){
+    val paidPlans=state.plans.filter{it.enabled && it.kopecks>0 && it.code!="trial"}
+    val selectedPlan=paidPlans.firstOrNull{it.code==planCode}
+    val awaitingCode=subscription.installation==null && subscription.status=="awaiting_activation"
+    val pendingCode=state.activations.firstOrNull{it.isPending(Instant.now())}
+    val code=state.activation?.takeIf{it.id==pendingCode?.id && !it.trial}
+    Panel {
+        Heading(if(subscription.installation==null)"Оформить продажу" else "Продлить доступ")
+        when {
+            state.saleNeedsRefreshFor==subscription.id -> {
+                Action("Обновить статус",!state.busy,"sale_refresh",refresh)
+            }
+            state.pending!=null -> Text("Сначала завершите подтверждение предыдущей оплаты.",color=Muted)
+            awaitingCode && code!=null -> {
+                Fact("Доступ оплачен до",SubscriptionDesk.date(subscription.validUntil))
+                Fact("Код действует до",SubscriptionDesk.date(code.expires))
+                Action("Поделиться доступом",!state.busy,"sale_share"){
+                    share("Доступ к «$projectTitle» оплачен до ${SubscriptionDesk.date(subscription.validUntil)}.\n"+
+                        "Установите приложение из APK и введите код активации: ${code.code}\n"+
+                        "Код действует до ${SubscriptionDesk.date(code.expires)}.")
+                }
+            }
+            awaitingCode && pendingCode!=null -> {
+                Text("У подписки уже есть действующий код.",color=Muted)
+                Action("Открыть лицензию",!state.busy,"sale_existing_code",openLicense)
+            }
+            awaitingCode -> {
+                Fact("Доступ оплачен до",SubscriptionDesk.date(subscription.validUntil))
+                Action("Подготовить код",!state.busy,"sale_prepare_access",prepareAccess)
+            }
+            paidPlans.isEmpty() -> Text("В этом проекте пока нет платных тарифов.",color=Muted)
+            else -> {
+                Choice(paidPlans.map{it.code to (Contract.period(it.code)+" · "+Contract.money(it.kopecks))},
+                    planCode,choosePlan,!state.busy,"sale_plan")
+                Action("Подтвердить поступление",!state.busy && selectedPlan!=null,"sale_confirm_payment",confirmPayment)
+            }
+        }
+    }
+}
+
+@Composable
 private fun Detail(s:AdminState,vm:AdminViewModel){
     val sub=checkNotNull(s.selected);val context=LocalContext.current
-    var action by remember(sub.id){mutableStateOf(if(sub.status in listOf("not_started","awaiting_activation"))"activation" else "history")}
+    var action by remember(sub.id){mutableStateOf("sale")}
     var planCode by remember(sub.id){mutableStateOf("")}
     var bindId by remember(sub.id){mutableStateOf(Contract.newId())}
     var device by remember(sub.id){mutableStateOf("")};var confirm by remember(sub.id){mutableStateOf("")};var revokeId by remember(sub.id){mutableStateOf("")}
@@ -496,7 +542,17 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
                 if(savedName==null && !local.isNullOrBlank())Secondary("Перенести локальное имя: "+local,!s.busy){label=local}
             }else Text("Сервер старой версии: имя хранится только на этом телефоне.",color=Muted,fontSize=12.sp)
         }}
+        if(action=="sale")item{
+            SalePanel(s,sub,projectTitle,planCode,{planCode=it},{confirm="sale_grant"},
+                {confirm="sale_access"},{action="activation"},vm::refresh){message->
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{
+                    type="text/plain"
+                    putExtra(Intent.EXTRA_TEXT,message)
+                },"Передать доступ"))
+            }
+        }
         item{Panel{
+            if(action!="sale")Action("Оформить продажу",!s.busy,"subscription_action_sale"){action="sale"}
             Heading("Действия с подпиской")
             val actions=listOf("activation" to "Лицензия", "download" to "Выдача APK",
                 "grant" to "Оплата", "bind" to "Устройство", "history" to "История и данные")
@@ -513,12 +569,14 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
             }
         }}
         when(action){
+            "sale"->Unit
             "grant"->item{Panel{
                 Heading("Подтверждение оплаты")
                 Choice(s.plans.filter{it.enabled}.map{it.code to (Contract.period(it.code)+" · "+Contract.money(it.kopecks))},
                     planCode,{planCode=it},!s.busy && s.pending==null,"payment_plan")
                 plan?.let { Fact("К начислению",Contract.money(it.kopecks)) }
-                Action("Подтвердить начисление",!s.busy && s.pending==null && plan!=null,"confirm_payment"){confirm="grant"}
+                Action("Подтвердить начисление",!s.busy && s.pending==null && plan!=null && s.saleNeedsRefreshFor!=sub.id,"confirm_payment"){confirm="grant"}
+                if(s.saleNeedsRefreshFor==sub.id)Secondary("Обновить статус",!s.busy){vm.refresh()}
             }}
             "bind"->item{Panel{
                 Heading(if(sub.installation==null)"Привязка" else "Перенос устройства");Field("Новый ID установки",device,{device=it},!s.busy);Fact("ID операции",bindId)
@@ -529,6 +587,7 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
                 val pendingCode=s.activations.firstOrNull{it.isPending(now)}
                 val issued=s.activation?.takeIf{it.id==pendingCode?.id}
                 val paymentPending=s.pending?.subscription==sub.id
+                val issueEnabled=!s.busy && s.saleNeedsRefreshFor!=sub.id
                 val canIssuePaid=sub.status in listOf("active","awaiting_activation")
                 val canIssueTrial=sub.status=="not_started" && sub.installation==null && s.plans.any{it.code=="trial" && it.enabled}
                 item{Panel{
@@ -549,8 +608,8 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
                     }else if(paymentPending){
                         Text("Сначала проверьте незавершённое начисление для этой подписки.",color=Muted)
                     }else{
-                        if(canIssuePaid)Action("Выдать код на оплаченный срок",!s.busy,"issue_paid"){confirm="activation"}
-                        if(canIssueTrial)Action("Выдать пробный доступ на 7 дней",!s.busy,"issue_trial"){confirm="trial_activation"}
+                        if(canIssuePaid)Action("Выдать код на оплаченный срок",issueEnabled,"issue_paid"){confirm="activation"}
+                        if(canIssueTrial)Action("Выдать пробный доступ на 7 дней",issueEnabled,"issue_trial"){confirm="trial_activation"}
                         if(!canIssuePaid && s.plans.any{it.enabled && it.kopecks>0}){
                             Secondary("Подтвердить оплату",!s.busy && s.pending==null){action="grant"}
                         }else if(!canIssuePaid && !canIssueTrial){
@@ -627,9 +686,11 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
     issueRelease?.let{r->Confirm("Создать ссылку на "+r.version+"?","Будет выдан именно APK с SHA-256 "+r.sha+". Если сборка изменилась, сервер отклонит запрос.",{issueRelease=null},{issueRelease=null;vm.issue(r.sha)})}
     if(confirm.isNotEmpty()){
         val kind=confirm
-        val title=when(kind){"grant"->"Подтвердить оплату?";"bind"->"Сохранить устройство?";"activation"->"Выдать код?";"trial_activation"->"Выдать пробный доступ?";"revoke_activation"->"Отозвать код?";else->"Отозвать ссылку?"}
+        val title=when(kind){"grant","sale_grant"->"Подтвердить оплату?";"bind"->"Сохранить устройство?";"activation","sale_access"->"Выдать код?";"trial_activation"->"Выдать пробный доступ?";"revoke_activation"->"Отозвать код?";else->"Отозвать ссылку?"}
         val message=when(kind){
             "grant"->plan?.let{"$customerTitle · ${Contract.period(it.code)} · ${Contract.money(it.kopecks)}. Подтвердите полученную сумму или пробный доступ."}.orEmpty()
+            "sale_grant"->plan?.let{"$customerTitle · ${Contract.period(it.code)} · ${Contract.money(it.kopecks)}. Убедитесь, что деньги поступили."}.orEmpty()
+            "sale_access"->"$customerTitle · $projectTitle. Код для оплаченного доступа будет действовать 24 часа."
             "bind"->"Оплаченный срок сохранится. Текущим станет новое устройство."
             "activation"->"$customerTitle · $projectTitle. Код действует 24 часа. Активация на другом устройстве перенесёт подписку с сохранением оплаченного срока."
             "trial_activation"->"$customerTitle · $projectTitle. Код действует 24 часа. Пробные 7 дней начнутся после активации."
@@ -639,7 +700,8 @@ private fun Detail(s:AdminState,vm:AdminViewModel){
         Confirm(title,message,{confirm=""},{
             confirm=""
             when(kind){
-                "grant"->plan?.let{vm.confirmPayment(it);planCode=""}
+                "grant","sale_grant"->plan?.let{vm.confirmPayment(it,prepareAccess=kind=="sale_grant");planCode=""}
+                "sale_access"->vm.preparePaidAccess()
                 "bind"->vm.bind(bindId,device)
                 "activation"->vm.issueActivation(false)
                 "trial_activation"->vm.issueActivation(true)
