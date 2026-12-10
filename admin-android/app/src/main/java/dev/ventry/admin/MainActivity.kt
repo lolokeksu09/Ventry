@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -280,9 +281,11 @@ private fun Context.readConnectionFile(uri:Uri):ByteArray = contentResolver.open
     out.toByteArray()
 } ?: error("Empty file")
 @Composable
-private fun Field(label:String,value:String,change:(String)->Unit,enabled:Boolean=true,tag:String="",numeric:Boolean=false){
+private fun Field(label:String,value:String,change:(String)->Unit,enabled:Boolean=true,tag:String="",
+    numeric:Boolean=false,imeAction:ImeAction=ImeAction.Default){
     OutlinedTextField(value,change,Modifier.fillMaxWidth().then(if(tag.isNotEmpty())Modifier.testTag(tag) else Modifier),
-        label={Text(label)},singleLine=true,enabled=enabled,keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text))
+        label={Text(label)},singleLine=true,enabled=enabled,
+        keyboardOptions=KeyboardOptions(keyboardType=if(numeric)KeyboardType.Decimal else KeyboardType.Text,imeAction=imeAction))
 }
 @Composable
 private fun Panel(content:@Composable ColumnScope.()->Unit){
@@ -412,8 +415,10 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
                         if(s.next!=null && !s.serverDesk)Action("Загрузить до 2 000 следующих",!s.busy,"load_subscription_batch"){vm.loadBatch()}
                         if(filter=="expiring")Text(if(s.serverDesk)"Серверная очередь по сроку окончания." else "Очередь по загруженным страницам.",color=Muted,fontSize=12.sp)
                         Secondary(if(creating)"Свернуть" else "Создать подписку",!s.busy){creating=!creating}
-                        if(creating)Panel{
-                            Field("Имя клиента или магазина",customerName,{customerName=it.take(80)},!s.busy,"new_customer_name")
+                    }
+                    if(creating)item{
+                        Panel{
+                            Field("Имя клиента или магазина",customerName,{customerName=it.take(80)},!s.busy,"new_customer_name",imeAction=ImeAction.Done)
                             TextButton(onClick={showIds=!showIds},enabled=!s.busy){Text(if(showIds)"Скрыть идентификаторы" else "Идентификаторы")}
                             if(showIds){
                                 Field("ID клиента",customer,{customer=it},!s.busy,"customer_id")
@@ -424,6 +429,8 @@ private fun ProjectScreen(s:AdminState,vm:AdminViewModel){
                                 vm.createSubscription(subscription,customer,customerName)
                             }
                         }
+                    }
+                    item{
                         Field("Открыть по UUID",openId,{openId=it},!s.busy,"open_subscription_id");Action("Открыть",!s.busy && openId.isNotBlank(),"open_subscription"){vm.select(openId)}
                     }
                     val now=Instant.now()
