@@ -60,8 +60,8 @@ def anchor(url,title,route,menu=False):
     current = ""
     if url == route:
         current = ' aria-current="page"'
-    elif menu and ((url == "/projects/" and route == "/projects/raschet/") or
-                   (url == "/support/" and route == "/status/") or
+    elif menu and ((url == "/projects/" and route in ("/projects/raschet/","/releases/")) or
+                   (url == "/support/" and route in ("/docs/","/status/")) or
                    (url == "/about/" and route in ("/approach/","/contact/","/legal/","/privacy/"))):
         current = ' aria-current="location"'
     return f'<a href="{escape(url)}"{current}>{escape(title)}</a>'
@@ -78,7 +78,7 @@ def header(data,route):
       <nav class="ventry-nav" id="main-nav" aria-label="Основная навигация">
 {links}
       </nav>
-      <a class="ventry-header-contact" href="/contact/#request">Написать нам</a>
+      <a class="ventry-header-contact" href="/contact/#request">Связаться</a>
     </div>
   </header>'''
 

@@ -42,6 +42,7 @@ def capture(name):
 
 
 SECTION_ROUTES = {"about": "/about/", "method": "/approach/", "projects": "/projects/", "contact": "/contact/"}
+EXPECTED_NAVIGATION = ["/projects/", "/about/", "/support/"]
 
 
 def open_home_section(section, width):
@@ -106,24 +107,27 @@ try:
         if width <= 620:
             assert js("return document.querySelector('.work-detail').getBoundingClientRect().width >= document.querySelector('.work-item').getBoundingClientRect().width - 40")
         assert js("return document.querySelectorAll('.ventry-footer a[href=\"/explore/\"]').length") == 1
-        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == ["/projects/", "/releases/", "/docs/", "/support/", "/about/"]
+        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == EXPECTED_NAVIGATION
+        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.textContent)") == ["Проекты", "О Ventry", "Поддержка"]
+        assert js("""return ['/docs/','/releases/'].every(path=>[...document.querySelectorAll('.ventry-footer a')].some(a=>a.pathname===path))""")
         assert driver.find_element(By.CSS_SELECTOR, header_selector+" .header-search").is_displayed()
         assert js("return document.querySelectorAll('header .header-search[href=\"/explore/\"]').length") == 1
         assert js("""return [...document.querySelectorAll('main > section')].map(s => s.id)""") == [
             "start", "projects", "about", "method", "contact"
         ]
         assert not js("return !!document.querySelector('dialog, .chapter-strip')")
-        assert len(driver.find_elements(By.CSS_SELECTOR, ".principle-list li")) == 3
+        assert js("return !document.querySelector('.opening-content').textContent.includes('Расчёт')")
         assert js("return document.querySelector('.opening-actions a.hero-primary').getAttribute('href')") == "#projects"
-        assert js("return !!document.querySelector('#projects .demo-note')")
+        assert js("return !document.querySelector('#projects .demo-note, #projects .work-features')")
         assert js("""const org=document.querySelector('footer[itemtype="https://schema.org/Organization"]');return !!org && org.querySelector('[itemprop="name"]').textContent==='Ventry' && org.querySelector('[itemprop="email"]').href.startsWith('mailto:')""")
-        assert js("return document.querySelector('.opening-actions a.hero-secondary').getAttribute('href')") == "/raschet/?demo=1&scenario=training"
+        assert js("return document.querySelector('.opening-actions a.hero-secondary').getAttribute('href')") == "/contact/#request"
         if width > 620:
             assert js("""return document.querySelector('.identity-object').getBoundingClientRect().left >
                 document.querySelector('.opening-content').getBoundingClientRect().right"""), width
-        assert js("return document.querySelector('#projects .work-actions a.hero-primary').pathname") == "/raschet/"
+        assert js("return document.querySelector('#projects .work-actions a.hero-primary').pathname") == "/projects/raschet/"
         assert js("return document.querySelector('#projects .work-item').dataset.product") == "raschet"
-        assert len(driver.find_elements(By.CSS_SELECTOR, "#projects .work-features li")) == 3
+        assert js("""const rows=[...document.querySelectorAll('#method .ledger-example [data-example-amount]')];
+            return rows.length===3&&Number(rows[0].dataset.exampleAmount)-Number(rows[1].dataset.exampleAmount)===Number(rows[2].dataset.exampleAmount)&&rows[2].textContent==='250 ₽';""")
         js("document.querySelector('#projects .work-preview img').loading='eager'")
         wait.until(lambda _: js("return document.querySelector('#projects .work-preview img').naturalWidth === 540"))
         assert js("return document.querySelector('#projects .work-preview>a').hash") == "#gallery-title"
@@ -141,6 +145,10 @@ try:
         assert all(h >= 44 for h in composition["ctas"]), (width, composition)
         page["composition"] = composition
         capture(f"ui-{label}-home.png")
+        if width in (390, 1440):
+            js("document.querySelector('#method').scrollIntoView({block:'start',behavior:'instant'})")
+            capture(f"ui-{label}-team-case.png")
+            js("window.scrollTo({top:0,behavior:'instant'})")
 
         for section in ("about", "method", "projects", "contact"):
             open_home_section(section, width)
@@ -150,6 +158,8 @@ try:
             if section == "projects":
                 wait.until(lambda _: js("""return document.querySelector('#projects img').naturalWidth > 0"""))
                 assert js("""return document.querySelector('#projects .work-item a[href="/projects/raschet/"]').pathname""") == "/projects/raschet/"
+                assert js("return document.querySelectorAll('#projects .work-features li').length") == 3
+                assert js("""return ['/docs/','/releases/'].every(path=>[...document.querySelectorAll('.work-resource-links a')].some(a=>a.pathname===path))""")
             if section == "contact":
                 topics = driver.find_elements(By.CSS_SELECTOR, ".contact-topics li a")
                 assert len(topics) == 3
@@ -247,8 +257,7 @@ try:
         assert js("return document.querySelector('#next-title').closest('.demo-boundary') !== null")
         js("""document.querySelector('.faq-list summary').click()""")
         assert js("""return document.querySelector('.faq-list details').open""")
-        expected_navigation = ["/projects/", "/releases/", "/docs/", "/support/", "/about/"]
-        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == expected_navigation
+        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == EXPECTED_NAVIGATION
         assert js("return document.querySelector('#main-nav [aria-current=location]').pathname") == "/projects/"
         assert js("return [...document.querySelectorAll('.product-section-nav a')].map(a=>a.hash)") == ["#possibilities-title", "#android-features-title", "#gallery-title", "#next-title", "#subscription-title", "#faq-title"]
         assert js("return document.querySelectorAll('.demo-boundary-grid article').length") == 2
@@ -294,7 +303,7 @@ try:
             ("/privacy/", ["privacy-owner", "privacy-scope", "privacy-data", "privacy-grounds", "privacy-services", "privacy-retention", "privacy-rights", "privacy-protection"]),
         ):
             record = load(route, width, height)
-            assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == expected_navigation
+            assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == EXPECTED_NAVIGATION
             links = js("""return [...document.querySelectorAll('.document-toc a')].map(a=>a.getAttribute('href').slice(1))""")
             assert links == headings, (route, links)
             first = driver.find_element(By.CSS_SELECTOR, ".document-toc a")
@@ -310,10 +319,10 @@ try:
 
         for route in ("/releases/", "/docs/", "/support/", "/status/"):
             resource = load(route, width, height)
-            assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == expected_navigation
+            assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == EXPECTED_NAVIGATION
             assert not js("return !!document.querySelector('.resource-tabs')")
-            current = "/support/" if route == "/status/" else route
-            state = "location" if route == "/status/" else "page"
+            current = "/projects/" if route == "/releases/" else "/support/"
+            state = "page" if route == "/support/" else "location"
             assert js("return document.querySelector('#main-nav [aria-current="+state+"]').pathname") == current
             assert driver.find_element(By.CSS_SELECTOR,"header .header-search").is_displayed()
             if route == "/releases/":
@@ -368,7 +377,7 @@ try:
                 capture(f"ui-{label}-{route.strip('/')}.png")
 
         load("/explore/", width, height)
-        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == expected_navigation
+        assert js("return [...document.querySelectorAll('#main-nav a')].map(a=>a.pathname)") == EXPECTED_NAVIGATION
         assert js("return document.querySelectorAll('.directory-entry').length") == 27
         assert js("return document.querySelectorAll('.ventry-footer-group').length") == 3
         assert driver.find_element(By.ID, "directory-search").is_displayed()
@@ -613,6 +622,9 @@ try:
         driver.execute_cdp_cmd("Emulation.setEmulatedMedia",{"media":"screen","features":[{"name":"prefers-reduced-motion","value":"reduce"}]})
     report["demo_theme_and_fields"] = "PASS"
 
+    load("/", 390, 844)
+    driver.find_element(By.CSS_SELECTOR, ".opening-actions a.hero-secondary").click()
+    wait.until(lambda _: js("return location.pathname==='/contact/' && location.hash==='#request' && !document.querySelector('#request-controls').hidden"))
     load("/", 390, 844)
     menu = driver.find_element(By.CSS_SELECTOR, ".ventry-menu-toggle")
     menu.click()
@@ -902,7 +914,11 @@ try:
     report["demo_scenarios"] = "PASS"
     # Voluntary three-step training: actual ledger operation, exact history row, same client's statistics.
     load("/",390,844)
-    driver.find_element(By.CSS_SELECTOR, ".opening-actions a.hero-secondary").click()
+    case = driver.find_element(By.CSS_SELECTOR, "#projects .work-actions a.hero-primary")
+    driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",case)
+    case.click()
+    wait.until(lambda _: js("return location.pathname==='/projects/raschet/'"))
+    driver.find_element(By.CSS_SELECTOR, ".product-actions a.primary-button").click()
     wait.until(lambda _: js("return !document.querySelector('#training-panel').hidden"))
     assert js("return document.querySelector('#training-progress').textContent") == "Шаг 1 из 3"
     assert js("return !document.querySelector('dialog[open]')")

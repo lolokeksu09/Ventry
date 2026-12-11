@@ -144,18 +144,18 @@ def validate(data):
         raise ValueError("At least one featured project is required")
     return data
 
-def render_card(item, heading):
+def render_card(item, heading, *, compact=False):
     if heading not in ("h2", "h3"):
         raise ValueError("Invalid heading")
     p = {k: html.escape(str(v)) for k, v in item.items() if isinstance(v, (str, int))}
     features = "\n".join(f"            <li>{html.escape(s)}</li>" for s in item["features"])
-    return f'''      <article class="work-item" data-product="{p["id"]}">
-        <img class="work-mark" src="{p["icon"]}" width="72" height="72" decoding="async" alt="">
-        <div class="work-detail">
-          <p class="work-category">{p["category"]}</p>
-          <{heading} class="work-name">{p["name"]}</{heading}><span class="work-type">{p["platform"]}</span>
-          <p class="work-lead">{p["description"]}</p>
-          <ul class="work-features" aria-label="Возможности приложения">
+    if compact:
+        details = f'''          <div class="work-actions">
+            <a class="hero-primary" href="{p["product"]}">О проекте</a>
+          </div>'''
+        caption_link = ""
+    else:
+        details = f'''          <ul class="work-features" aria-label="Возможности приложения">
 {features}
           </ul>
           <div class="work-actions">
@@ -163,22 +163,32 @@ def render_card(item, heading):
             <a class="hero-secondary" href="{p["product"]}">О приложении</a>
           </div>
           <p class="demo-note">Без установки и регистрации. Только вымышленные записи; изменения сбрасываются при перезагрузке.</p>
-          <nav class="work-resource-links" aria-label="Ресурсы приложения"><a href="{p["releases"]}">Версии и обновления</a><a href="{p["docs"]}">Инструкции</a></nav>
+          <nav class="work-resource-links" aria-label="Ресурсы приложения"><a href="{p["releases"]}">Версии и обновления</a><a href="{p["docs"]}">Инструкции</a></nav>'''
+        caption_link = f' <a href="{p["gallery"]}">Все снимки ↗</a>'
+    variant = " work-item--featured" if compact else ""
+    return f'''      <article class="work-item{variant}" data-product="{p["id"]}">
+        <img class="work-mark" src="{p["icon"]}" width="72" height="72" decoding="async" alt="">
+        <div class="work-detail">
+          <p class="work-category">{p["category"]}</p>
+          <{heading} class="work-name">{p["name"]}</{heading}><span class="work-type">{p["platform"]}</span>
+          <p class="work-lead">{p["description"]}</p>
+{details}
         </div>
         <figure class="work-preview">
           <a href="{p["gallery"]}" aria-label="Посмотреть настоящие экраны приложения {p["name"]}">
             <img src="{p["image"]}" width="{p["image_width"]}" height="{p["image_height"]}" alt="{p["image_alt"]}" loading="lazy" decoding="async">
           </a>
-          <figcaption>Архивный снимок от {date.fromisoformat(item["review"]["screenshot_date"]).strftime("%d.%m.%Y")} <a href="{p["gallery"]}">Все снимки ↗</a></figcaption>
+          <figcaption>Архивный снимок от {date.fromisoformat(item["review"]["screenshot_date"]).strftime("%d.%m.%Y")}{caption_link}</figcaption>
         </figure>
       </article>'''
 
-def replace_block(page, items, heading):
+def replace_block(page, items, heading, *, compact=False):
     if page.count(START) != 1 or page.count(END) != 1:
         raise ValueError("Expected one catalog block")
     before, remainder = page.split(START)
     _, after = remainder.split(END)
-    return before + START + "\n" + "\n".join(render_card(p, heading) for p in items) + "\n" + END + after
+    cards = "\n".join(render_card(p, heading, compact=compact) for p in items)
+    return before + START + "\n" + cards + "\n" + END + after
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -187,10 +197,10 @@ def main():
     mode.add_argument("--write", action="store_true")
     args = parser.parse_args()
     data = validate(json.loads(DATA.read_text(encoding="utf-8")))
-    for path, items, heading in ((SITE / "index.html", [p for p in data if p["featured"]], "h3"),
-                                 (SITE / "projects/index.html", data, "h2")):
+    for path, items, heading, compact in ((SITE / "index.html", [p for p in data if p["featured"]], "h3", True),
+                                          (SITE / "projects/index.html", data, "h2", False)):
         old = path.read_text(encoding="utf-8")
-        new = replace_block(old, items, heading)
+        new = replace_block(old, items, heading, compact=compact)
         if args.check and old != new:
             raise SystemExit(f"FAIL: catalog differs from reviewed metadata: {path.name}")
         if args.write:
