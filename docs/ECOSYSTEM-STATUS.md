@@ -3,7 +3,7 @@
 
 | Компонент | Подтверждение |
 |---|---|
-| Публичный сайт | Ревизия `5e9610c` ([#157](https://github.com/lolokeksu09/Ventry/pull/157)) на VDS. Общие заголовки и кнопки сверены на 13 страницах и девяти ширинах. [Браузерная проверка](https://github.com/lolokeksu09/Ventry/actions/runs/48660621192) и [проверка HTTPS](https://github.com/lolokeksu09/Ventry/actions/runs/48662027902). |
+| Публичный сайт | Ревизия `d3b7358` ([#159](https://github.com/lolokeksu09/Ventry/pull/159)). Главная представляет команду и её проекты. [Браузерная проверка](https://github.com/lolokeksu09/Ventry/actions/runs/48667614473) и [поставка с проверкой HTTPS](https://github.com/lolokeksu09/Ventry/actions/runs/48717783412). |
 | Delivery и общая книга | Регистрация и ротация ключей [#139](https://github.com/lolokeksu09/Ventry/pull/139) вошли в `main` на `29448ed`, привязка к сессии активации [#141](https://github.com/lolokeksu09/Ventry/pull/141) — на `33cb931`. [Изолированный серверный CI](https://github.com/lolokeksu09/Ventry/actions/runs/48537279267) подтвердил регистрацию устройств, проверку ролей и синхронизацию на синтетических данных. Доступ через production и приёмку на двух физических устройствах проверяют отдельно. |
 | Android-клиент | Подписан и проверен `0.31.0-beta.36` (versionCode 71, `dolg-book` `06ec7e2`). [Точка продолжения](https://github.com/lolokeksu09/dolg-book/blob/main/docs/CONTINUATION.md) содержит ссылку на артефакт, хеш и статус приёмки. Физическая установка и выдача этого кандидата через Delivery ещё требуют проверки. |
 
