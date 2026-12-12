@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build official Caddy v2.11.9 source with the fixed golang.org/x/net module.
+# Build official Caddy v2.11.9 source with pinned x/net and compress modules.
 # The Go module proxy/sumdb verify the downloaded source archive and dependencies.
 set -euo pipefail
 
@@ -7,6 +7,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 output="${1:-$root/deploy/caddy-patched}"
 source_version='v2.11.9'
 fixed_net='v0.62.0'
+fixed_compress='v1.20.2'
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -19,8 +20,8 @@ cp -a "$source_dir/." "$tmp/src/"
 chmod -R u+w "$tmp/src"
 cd "$tmp/src"
 
-# Upgrade only the vulnerable Go module, retaining Caddy's other source dependencies.
-go get "golang.org/x/net@$fixed_net"
+# Resolve both patched modules together.
+go get "golang.org/x/net@$fixed_net" "github.com/klauspost/compress@$fixed_compress"
 go mod tidy
 actual="$(go list -m -f '{{.Version}}' golang.org/x/net)"
 if [[ "$actual" != "$fixed_net" ]]; then
@@ -37,5 +38,9 @@ if ! grep -Eq "^[[:space:]]*dep[[:space:]]+golang.org/x/net[[:space:]]+$fixed_ne
   echo "Refusing to ship: fixed golang.org/x/net is absent from binary" >&2
   exit 1
 fi
-echo "PASS: Caddy $source_version built with golang.org/x/net $fixed_net"
+if ! awk -v version="$fixed_compress" '$1=="dep" && $2=="github.com/klauspost/compress" && $3==version {found=1} END{exit !found}' "$tmp/module-report"; then
+  echo "Refusing to ship: expected compress $fixed_compress in binary" >&2
+  exit 1
+fi
+echo "PASS: Caddy $source_version built with golang.org/x/net $fixed_net and compress $fixed_compress"
 sha256sum "$output"
