@@ -39,6 +39,7 @@ Caddy получает и продлевает публичный сертифи
 - `deploy/Dockerfile` — официальный runtime Caddy с минимальными исправленными версиями пакетов BusyBox и OpenSSL из Alpine и бинарником Caddy v2.11.9 с `golang.org/x/net v0.62.0`.
 - `tools/build-patched-caddy.sh` — сборка патченного Caddy в CI на Go 1.27.4; бинарник не хранится в Git.
 - `compose.yaml` — изолированный Docker Compose-проект `ventry`.
+- `mcp.ventrylab.top` принимает только `POST /mcp` до 64 КиБ. Caddy читает отдельный том `ventry_mcp_socket` и передаёт запрос через `gateway.sock`. Подпись и адрес получателя проверяет шлюз. Его запускают отдельно с `VENTRY_MCP_RESOURCE=https://mcp.ventrylab.top/mcp` и доступом на запись только к этому тому для создания сокета. Сети сайта и ECC остаются разделёнными. Без сокета прокси не обслуживает MCP. Переключать клиента только после проверки HTTPS и шлюза. Для отката сначала вернуть клиент на прежний рабочий адрес, затем откатить конфигурацию сайта.
 - `.github/workflows/deploy.yml` — Gitleaks, тесты, сборка и проверка Caddy, деплой из `main`.
 - `.github/workflows/security-audit.yml` — проверка итогового Caddy-образа Trivy при изменении его сборки и раз в неделю. Устранимые HIGH/CRITICAL останавливают проверку.
 - `docs/SECURITY-AUDIT-2026-11.md` — аудит безопасности и закрытие `CVE-2026-78661`.
