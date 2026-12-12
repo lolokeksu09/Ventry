@@ -15,6 +15,7 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+      - mcp_socket:/run/ventry-mcp:ro
     networks:
       default: {}
       public-ingress: {}
@@ -36,6 +37,7 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  mcp_socket:
 
 networks:
   public-ingress:
