@@ -59,6 +59,31 @@ http://135.106.227.179 {
     redir https://135-106-227-179.sslip.io{uri} 308
 }
 
+# Dedicated MCP host. The gateway validates the signed request and audience.
+mcp.ventrylab.top {
+    header {
+        -Server
+        Strict-Transport-Security "max-age=604800"
+        X-Content-Type-Options "nosniff"
+        Cache-Control "no-store"
+    }
+    @mcp {
+        method POST
+        path /mcp
+    }
+    handle @mcp {
+        request_body {
+            max_size 65536
+        }
+        reverse_proxy unix//run/ventry-mcp/gateway.sock {
+            header_up Host mcp.ventrylab.top
+        }
+    }
+    handle {
+        respond 404
+    }
+}
+
 # Public licensing only. APK delivery remains closed until signed candidate acceptance.
 license.ventrylab.top {
     header {
