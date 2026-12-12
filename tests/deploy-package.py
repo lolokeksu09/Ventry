@@ -81,5 +81,22 @@ class PackageTests(unittest.TestCase):
         self.assertIn("manifest mismatch", self.verify(package(extra="site/extra.txt"), False))
 
 
+class McpIngress(unittest.TestCase):
+    def test_isolated_socket_route(self):
+        compose = (ROOT / "compose.yaml").read_text()
+        self.assertIn("mcp_socket:/run/ventry-mcp:ro", compose)
+        self.assertNotIn("18080:", compose)
+        config = (ROOT / "deploy/Caddyfile").read_text()
+        self.assertEqual(config.count("gateway.sock"), 1)
+        block = config.split("\nmcp.ventrylab.top {", 1)[1].split("\n}", 1)[0]
+        self.assertRegex(block, r"@mcp\s*\{\s*method POST\s+path /mcp\s*\}")
+        self.assertIn("handle @mcp {", block)
+        self.assertIn("max_size 65536", block)
+        self.assertIn("reverse_proxy unix//run/ventry-mcp/gateway.sock", block)
+        self.assertIn("header_up Host mcp.ventrylab.top", block)
+        self.assertRegex(block, r"handle\s*\{\s*respond 404\s*\}")
+        self.assertNotIn("file_server", block)
+
+
 if __name__ == "__main__":
     unittest.main()
